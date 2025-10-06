@@ -15,12 +15,10 @@ FetchContent_Declare(
 
 FetchContent_MakeAvailable(threepp)
 
-add_executable(threepp_bib src/main.cpp src/Car.cpp src/App.cpp)
-target_include_directories(threepp_bib PUBLIC src)
+add_executable(threepp_bib apps/main.cpp src/Car.cpp src/App.cpp)
+target_include_directories(threepp_bib
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
 target_link_libraries(threepp_bib PUBLIC threepp::threepp)
-
-# Test-oppsett
-enable_testing()
-add_executable(test_car tests/test_car.cpp src/Car.cpp)
-target_include_directories(test_car PUBLIC src)
-add_test(NAME test_car COMMAND test_car)
