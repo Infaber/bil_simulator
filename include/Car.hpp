@@ -10,7 +10,6 @@ struct CarInput {
 
 class Car {
 public:
-    // --- Tilstand ---
     float x{0.f};      // posisjon på x-aksen
     float z{0.f};      // posisjon på z-aksen
     float yaw{0.f};    // rotasjon i radianer (rundt Y-aksen)
@@ -23,7 +22,7 @@ public:
     float friction{4.f};    // hvor raskt bilen bremser naturlig
     float turnRate{2.f};    // hvor raskt bilen svinger (rad/s)
 
-    // --- Funksjoner ---
+
     void update(const CarInput& input, float dt);
     void reset();
 };
