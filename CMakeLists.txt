@@ -23,10 +23,24 @@ target_include_directories(threepp_bib
 )
 target_link_libraries(threepp_bib PUBLIC threepp::threepp)
 
-add_executable(test_car src/Car.cpp)
+add_executable(test_car tests/test_car.cpp src/Car.cpp)
 target_include_directories(test_car
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/include
         ${CMAKE_CURRENT_SOURCE_DIR}/src
+        $<TARGET_PROPERTY:Catch2::Catch2WithMain,INTERFACE_INCLUDE_DIRECTORIES>
 )
-target_link_libraries(test_car PUBLIC threepp::threepp)
+target_link_libraries(test_car PUBLIC threepp::threepp Catch2::Catch2WithMain)
+
+include(FetchContent)
+
+# Hent Catch2 fra GitHub
+FetchContent_Declare(
+        Catch2
+        GIT_REPOSITORY https://github.com/catchorg/Catch2.git
+        GIT_TAG v3.4.0
+)
+FetchContent_MakeAvailable(Catch2)
+
+enable_testing()
+add_subdirectory(tests)
