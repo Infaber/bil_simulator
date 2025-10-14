@@ -15,7 +15,12 @@ FetchContent_Declare(
 
 FetchContent_MakeAvailable(threepp)
 
-add_executable(threepp_bib apps/main.cpp src/Car.cpp src/App.cpp)
+add_executable(threepp_bib
+        apps/main.cpp
+        src/Car.cpp
+        src/App.cpp
+        src/scene/Lights.cpp
+)
 target_include_directories(threepp_bib
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/include

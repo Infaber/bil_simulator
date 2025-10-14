@@ -1,5 +1,6 @@
 #include "App.hpp"
 #include "threepp/loaders/OBJLoader.hpp"
+#include "Scene/Lights.hpp"
 #include <iostream>
 
 using namespace threepp;
@@ -9,6 +10,8 @@ App::App()
       renderer_(canvas_.size()),
       scene_(Scene::create()),
       camera_(PerspectiveCamera::create(60, canvas_.aspect(), 0.1, 100)) {
+
+    renderer_.shadowMap().enabled = true; // 🔥 aktiver lys/skygger
 
     setupScene();
 
@@ -41,23 +44,37 @@ void App::setupScene() {
     // Bakgrunn
     scene_->background = Color::skyblue;
 
-    // Lys
-    auto light = AmbientLight::create(Color::white, 0.9f);
-    scene_->add(light);
+    // --- Lys ---
+    auto lights = createLights();
+    scene_->add(lights);
 
     // Bakke
     auto groundMat = MeshPhongMaterial::create();
     groundMat->color = Color::darkgreen;
     auto ground = Mesh::create(PlaneGeometry::create(200, 200), groundMat);
     ground->rotation.x = -math::PI / 2;
+    ground->receiveShadow = true;
     scene_->add(ground);
 
-    // --- Last inn bilmodell (OBJ) ---
+    // --- Last inn bilmodell ---
     try {
         threepp::OBJLoader loader;
-        carMesh_ = loader.load("assets/LamboAvent.obj"); // filsti
-        carMesh_->scale.set(0.4f, 0.4f, 0.4f);
+        carMesh_ = loader.load("assets/lambo.obj");
+        carMesh_->scale.set(0.01f, 0.01f, 0.01f);
         carMesh_->position.y = 0.3f;
+
+        // Sett standardmateriale for alle deler
+        carMesh_->traverse([](threepp::Object3D& obj) {
+            if (auto mesh = dynamic_cast<threepp::Mesh*>(&obj)) {
+                auto mat = threepp::MeshPhongMaterial::create();
+                mat->color = threepp::Color::gray;
+                mat->shininess = 120;
+                mesh->material() = mat;
+                mesh->castShadow = true;
+                mesh->receiveShadow = true;
+            }
+        });
+
         scene_->add(carMesh_);
         std::cout << "Bilmodell lastet!" << std::endl;
     } catch (const std::exception& e) {
@@ -66,21 +83,26 @@ void App::setupScene() {
         // fallback – rød boks
         auto carMat = MeshPhongMaterial::create();
         carMat->color = Color::red;
+        carMat->shininess = 80;
         auto carGeo = BoxGeometry::create(1.5, 0.6, 2.8);
         auto fallbackMesh = Mesh::create(carGeo, carMat);
         fallbackMesh->position.y = 0.3f;
 
-        // Pakk inn i en gruppe slik at typer passer
         carMesh_ = std::make_shared<Group>();
         carMesh_->add(fallbackMesh);
-
         scene_->add(carMesh_);
-
     }
 
     // Kamera
     camera_->position.set(0, 5, 10);
     camera_->lookAt(carMesh_->position);
+
+    // Test-objekt for å se lys
+    auto testCube = Mesh::create(BoxGeometry::create(1, 1, 1),
+                                 MeshPhongMaterial::create({{"color", Color::yellow}}));
+    testCube->position.set(0, 1, 0);
+    testCube->castShadow = true;
+    scene_->add(testCube);
 }
 
 void App::run() {
