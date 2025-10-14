@@ -1,4 +1,7 @@
 #include "App.hpp"
+#include "threepp/loaders/OBJLoader.hpp"
+#include <iostream>
+
 using namespace threepp;
 
 App::App()
@@ -35,27 +38,45 @@ void App::onKeyReleased(KeyEvent event) {
 }
 
 void App::setupScene() {
-    // Bakgrunnsfarge
-    scene_->background = threepp::Color::skyblue;
+    // Bakgrunn
+    scene_->background = Color::skyblue;
 
     // Lys
-    auto light = threepp::AmbientLight::create(threepp::Color::white, 0.8f);
+    auto light = AmbientLight::create(Color::white, 0.9f);
     scene_->add(light);
 
-    // Plan (bakke)
-    auto planeMat = threepp::MeshPhongMaterial::create();
-    planeMat->color = threepp::Color::darkgreen;
-    auto plane = threepp::Mesh::create(threepp::PlaneGeometry::create(200, 200), planeMat);
-    plane->rotation.x = -threepp::math::PI / 2;
-    scene_->add(plane);
+    // Bakke
+    auto groundMat = MeshPhongMaterial::create();
+    groundMat->color = Color::darkgreen;
+    auto ground = Mesh::create(PlaneGeometry::create(200, 200), groundMat);
+    ground->rotation.x = -math::PI / 2;
+    scene_->add(ground);
 
-    // Bil (enkelt geometrisk objekt)
-    auto carMat = threepp::MeshPhongMaterial::create();
-    carMat->color = threepp::Color::red;
-    auto carGeo = threepp::BoxGeometry::create(1.5, 0.6, 2.8);
-    carMesh_ = threepp::Mesh::create(carGeo, carMat);
-    carMesh_->position.y = 0.3f;
-    scene_->add(carMesh_);
+    // --- Last inn bilmodell (OBJ) ---
+    try {
+        threepp::OBJLoader loader;
+        carMesh_ = loader.load("assets/LamboAvent.obj"); // filsti
+        carMesh_->scale.set(0.4f, 0.4f, 0.4f);
+        carMesh_->position.y = 0.3f;
+        scene_->add(carMesh_);
+        std::cout << "Bilmodell lastet!" << std::endl;
+    } catch (const std::exception& e) {
+        std::cerr << "Kunne ikke laste bilmodell: " << e.what() << std::endl;
+
+        // fallback – rød boks
+        auto carMat = MeshPhongMaterial::create();
+        carMat->color = Color::red;
+        auto carGeo = BoxGeometry::create(1.5, 0.6, 2.8);
+        auto fallbackMesh = Mesh::create(carGeo, carMat);
+        fallbackMesh->position.y = 0.3f;
+
+        // Pakk inn i en gruppe slik at typer passer
+        carMesh_ = std::make_shared<Group>();
+        carMesh_->add(fallbackMesh);
+
+        scene_->add(carMesh_);
+
+    }
 
     // Kamera
     camera_->position.set(0, 5, 10);
@@ -63,14 +84,21 @@ void App::setupScene() {
 }
 
 void App::run() {
-    threepp::Clock clock;
+    Clock clock;
+
     canvas_.animate([&] {
         float dt = clock.getDelta();
+
+        // Oppdater bilens bevegelse
         car_.update(input_, dt);
         carMesh_->position.set(car_.x, 0.3f, car_.z);
         carMesh_->rotation.y = car_.yaw;
-        camera_->position.set(0, 5, 10);
+
+        // Følg bilen med kamera
+        Vector3 camPos = carMesh_->position + Vector3(std::sin(car_.yaw) * -10, 5, std::cos(car_.yaw) * -10);
+        camera_->position.lerp(camPos, 3 * dt);
         camera_->lookAt(carMesh_->position);
+
         renderer_.render(*scene_, *camera_);
     });
 }

@@ -3,7 +3,7 @@
 #include "Car.hpp"
 #include "threepp/threepp.hpp"
 
-class App : public threepp::KeyListener { // 👈 legg til dette
+class App : public threepp::KeyListener {
 public:
     App();
     void run();
@@ -17,7 +17,7 @@ private:
     threepp::GLRenderer renderer_;
     std::shared_ptr<threepp::Scene> scene_;
     std::shared_ptr<threepp::PerspectiveCamera> camera_;
-    std::shared_ptr<threepp::Mesh> carMesh_;
+    std::shared_ptr<threepp::Group> carMesh_;
 
     Car car_;
     CarInput input_;

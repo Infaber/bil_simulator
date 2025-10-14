@@ -23,7 +23,7 @@ target_include_directories(threepp_bib
 )
 target_link_libraries(threepp_bib PUBLIC threepp::threepp)
 
-add_executable(test_car tests/test_car.cpp src/Car.cpp)
+add_executable(test_car tests/TestCar.cpp src/Car.cpp)
 target_include_directories(test_car
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/include
