@@ -2,6 +2,10 @@
 #include <algorithm>
 #include <cmath>
 
+// Ensure cmath overloads are visible on MSVC
+using std::cos;
+using std::sin;
+
 namespace {
     constexpr float clampf(float v, float lo, float hi) {
         return v < lo ? lo : (v > hi ? hi : v);
@@ -30,8 +34,8 @@ void Car::update(const CarInput& input, float dt) {
     if (input.right) yaw -= turnRate * turnFactor * dt;
 
     // Bevegelse
-    x += std::sin(yaw) * speed * dt;
-    z += std::cos(yaw) * speed * dt;
+    x += sin(yaw) * speed * dt;
+    z += cos(yaw) * speed * dt;
 }
 
 void Car::reset() {

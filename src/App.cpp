@@ -4,6 +4,10 @@
 #include "scene/CameraController.hpp"
 #include "InputHandler.hpp"
 #include "scene/TerrainStreamer.hpp"
+#include "game/CarSelection.hpp"
+#include "game/CarSpec.hpp"
+#include <filesystem>
+#include <iostream>
 
 using namespace threepp;
 
@@ -20,11 +24,24 @@ App::App()
     inputHandler_ = std::make_shared<InputHandler>();
     canvas_.addKeyListener(*inputHandler_);
 
-    inputHandler_->onForward  = [this](bool v) { input_.forward  = v; };
-    inputHandler_->onBackward = [this](bool v) { input_.backward = v; };
-    inputHandler_->onLeft     = [this](bool v) { input_.left     = v; };
-    inputHandler_->onRight    = [this](bool v) { input_.right    = v; };
-    inputHandler_->onReset    = [this]()      { car_.reset();        };
+    // Driving mapping (only used in Playing state)
+    inputHandler_->onForward  = [this](bool v) { if (state_ == AppState::Playing) input_.forward  = v; };
+    inputHandler_->onBackward = [this](bool v) { if (state_ == AppState::Playing) input_.backward = v; };
+    inputHandler_->onLeft     = [this](bool v) { if (state_ == AppState::Playing) input_.left     = v; };
+    inputHandler_->onRight    = [this](bool v) { if (state_ == AppState::Playing) input_.right    = v; };
+    inputHandler_->onReset    = [this]()      { if (state_ == AppState::Playing) car_.reset();        };
+
+    // Camera controls (guarded by state)
+    inputHandler_->onLookBack = [this](bool v) { if (state_ == AppState::Playing && cameraController_) cameraController_->setLookBack(v); };
+    inputHandler_->onToggleCamera = [this]() { if (state_ == AppState::Playing && cameraController_) cameraController_->togglePerspective(); };
+
+    // Selection controls
+    inputHandler_->onSelectPrev = [this]() { if (state_ == AppState::Selecting && selection_) selection_->prev(); };
+    inputHandler_->onSelectNext = [this]() { if (state_ == AppState::Selecting && selection_) selection_->next(); };
+    inputHandler_->onSelectConfirm = [this]() { if (state_ == AppState::Selecting) confirmSelection(); };
+
+    // Start in selection mode
+    startSelection();
 }
 
 App::~App() = default;
@@ -50,21 +67,82 @@ void App::setupScene() {
     // Lights
     auto lights = createLights();
     scene_->add(lights);
+}
 
+void App::startSelection() {
+    // Clear any existing car mesh/controller
+    if (cameraController_) cameraController_.reset();
+    if (carMesh_ && carMesh_->parent) {
+        carMesh_->parent->remove(*carMesh_);
+        carMesh_.reset();
+    }
+
+    // Camera static view for selection
+    camera_->position.set(0, 6, 14);
+    camera_->lookAt(0, 0.3f, 0);
+
+    if (!selection_) selection_ = std::make_unique<CarSelection>(scene_);
+    selection_->show();
+    state_ = AppState::Selecting;
+}
+
+void App::confirmSelection() {
+    if (!selection_) return;
+    const CarSpec& spec = selection_->currentSpec();
+    selection_->hide();
+
+    createCarFromSpec(spec);
+
+    // Camera follows car via CameraController
+    camera_->position.set(0, 7, 18);
+    camera_->lookAt(carMesh_->position);
+    cameraController_ = std::make_unique<CameraController>(camera_, carMesh_, 18.f, 6.5f, 3.f);
+
+    state_ = AppState::Playing;
+}
+
+void App::createCarFromSpec(const CarSpec& spec) {
+    // Apply tuning to car model
+    car_.maxSpeed = spec.maxSpeed;
+    car_.accel = spec.accel;
+    car_.brake = spec.brake;
+    car_.friction = spec.friction;
+    car_.turnRate = spec.turnRate;
+    car_.reset();
+
+    // Remove previous mesh if any
+    if (carMesh_ && carMesh_->parent) {
+        carMesh_->parent->remove(*carMesh_);
+    }
+
+#ifndef PROJECT_SOURCE_DIR
+#define PROJECT_SOURCE_DIR ""
+#endif
+    const std::string objPath = std::string(PROJECT_SOURCE_DIR) + "/" + spec.modelPath;
+
+    // Diagnostics
+    std::cout << "[Car] Loading OBJ: " << objPath << std::endl;
+    if (!std::filesystem::exists(objPath)) {
+        std::cout << "[Car] OBJ not found, falling back to simple box." << std::endl;
+    }
+
+    // Try to load model; fall back to simple box with color
     try {
+        if (!std::filesystem::exists(objPath)) throw std::runtime_error("obj not found");
+
         threepp::OBJLoader loader;
-        carMesh_ = loader.load("assets/lambo.obj");
+        carMesh_ = loader.load(objPath);
         carMesh_->scale.set(0.01f, 0.01f, 0.01f);
-        carMesh_->scale.multiplyScalar(1.225f);
+        carMesh_->scale.multiplyScalar(spec.scale);
         carMesh_->position.y = 0.3f;
 
-        carMesh_->traverse([](threepp::Object3D& obj) {
+        carMesh_->traverse([&](threepp::Object3D& obj) {
             if (auto mesh = dynamic_cast<threepp::Mesh*>(&obj)) {
                 if (mesh->geometry()->getAttribute("normal") == nullptr) {
                     mesh->geometry()->computeVertexNormals();
                 }
                 auto mat = threepp::MeshPhongMaterial::create();
-                mat->color = threepp::Color(0.8f, 0.1f, 0.1f);
+                mat->color = spec.color;
                 mat->specular = threepp::Color::white;
                 mat->shininess = 120;
                 mesh->material() = mat;
@@ -72,21 +150,18 @@ void App::setupScene() {
             }
         });
         scene_->add(carMesh_);
-    } catch (const std::exception&) {
-        // Fallback simple car geometry if model load fails
-        auto carMat = MeshPhongMaterial::create(); carMat->color = Color::red; carMat->shininess = 80;
+        std::cout << "[Car] OBJ loaded and added to scene." << std::endl;
+    } catch (const std::exception& e) {
+        std::cout << "[Car] OBJ load failed: " << e.what() << ", using fallback box." << std::endl;
+        // Fallback simple car geometry
+        auto carMat = MeshPhongMaterial::create(); carMat->color = spec.color; carMat->shininess = 80;
         auto carGeo = BoxGeometry::create(1.5, 0.6, 2.8);
         auto fallbackMesh = Mesh::create(carGeo, carMat);
         fallbackMesh->position.y = 0.3f;
         carMesh_ = std::make_shared<Group>(); carMesh_->add(fallbackMesh);
-        carMesh_->scale.set(1.225f, 1.225f, 1.225f);
+        carMesh_->scale.set(spec.scale, spec.scale, spec.scale);
         scene_->add(carMesh_);
     }
-
-    // Camera follows car via CameraController
-    camera_->position.set(0, 7, 18);
-    camera_->lookAt(carMesh_->position);
-    cameraController_ = std::make_unique<CameraController>(camera_, carMesh_, 18.f, 6.5f, 3.f);
 }
 
 void App::run() {
@@ -94,7 +169,14 @@ void App::run() {
     canvas_.animate([&] {
         float dt = clock.getDelta();
 
-        // Integrate car physics from input
+        if (state_ == AppState::Selecting) {
+            if (selection_) selection_->update(dt);
+            // Render selection scene
+            renderer_.render(*scene_, *camera_);
+            return;
+        }
+
+        // Playing: Integrate car physics from input
         car_.update(input_, dt);
         carMesh_->position.set(car_.x, 0.3f, car_.z);
         carMesh_->rotation.y = car_.yaw;

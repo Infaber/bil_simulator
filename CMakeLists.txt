@@ -31,7 +31,14 @@ add_executable(threepp_bib
         src/scene/Lights.cpp
         src/scene/Environment.cpp
         src/scene/TerrainStreamer.cpp
+        src/game/CarCatalog.cpp
+        src/game/CarSelection.cpp
 )
+
+# Make project source dir available at runtime for asset lookup (normalize slashes)
+string(REPLACE "\\" "/" PROJECT_SOURCE_DIR_ESCAPED "${CMAKE_SOURCE_DIR}")
+target_compile_definitions(threepp_bib PRIVATE PROJECT_SOURCE_DIR="${PROJECT_SOURCE_DIR_ESCAPED}")
+
 target_include_directories(threepp_bib
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/include
