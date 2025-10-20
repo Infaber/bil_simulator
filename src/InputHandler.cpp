@@ -2,6 +2,10 @@
 
 using namespace threepp;
 
+// onKeyPressed/onKeyReleased
+// --------------------------
+// Maps WASD/R keys to simple callbacks bound by App. On press, boolean
+// callbacks are invoked with true; on release with false. Reset is one-shot.
 void InputHandler::onKeyPressed(KeyEvent event) {
     switch (event.key) {
         case Key::W: if (onForward) onForward(true); break;

@@ -33,7 +33,7 @@ void App::setupScene() {
     // set background once
     scene_->background = Color::skyblue;
 
-    // configure base env settings
+    // Configure base environment generation parameters used by the streamer
     envCfg_.roadWidth = 14.f;
     envCfg_.curveAmp = 6.f;
     envCfg_.curveFreq = 0.015f;
@@ -44,7 +44,7 @@ void App::setupScene() {
     envCfg_.addTrees = true;
     envCfg_.treeCount = 300;
 
-    // Initialize streaming world
+    // Initialize streaming world: dynamically generates chunks around the car
     streamer_ = std::make_unique<TerrainStreamer>(*scene_, envCfg_);
 
     // Lights
@@ -73,6 +73,7 @@ void App::setupScene() {
         });
         scene_->add(carMesh_);
     } catch (const std::exception&) {
+        // Fallback simple car geometry if model load fails
         auto carMat = MeshPhongMaterial::create(); carMat->color = Color::red; carMat->shininess = 80;
         auto carGeo = BoxGeometry::create(1.5, 0.6, 2.8);
         auto fallbackMesh = Mesh::create(carGeo, carMat);
@@ -82,6 +83,7 @@ void App::setupScene() {
         scene_->add(carMesh_);
     }
 
+    // Camera follows car via CameraController
     camera_->position.set(0, 7, 18);
     camera_->lookAt(carMesh_->position);
     cameraController_ = std::make_unique<CameraController>(camera_, carMesh_, 18.f, 6.5f, 3.f);
@@ -92,11 +94,14 @@ void App::run() {
     canvas_.animate([&] {
         float dt = clock.getDelta();
 
+        // Integrate car physics from input
         car_.update(input_, dt);
         carMesh_->position.set(car_.x, 0.3f, car_.z);
         carMesh_->rotation.y = car_.yaw;
 
         if (cameraController_) cameraController_->update(dt);
+
+        // Stream terrain around the car's current position each frame
         if (streamer_) streamer_->update(carMesh_->position);
 
         renderer_.render(*scene_, *camera_);

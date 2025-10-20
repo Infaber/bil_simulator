@@ -5,8 +5,20 @@
 
 using namespace threepp;
 
+// Static environment generator
+// ----------------------------
+// Builds a simple, self-contained scene graph with:
+// - A flat ground plane
+// - A single curved road ribbon (sine-displaced centerline)
+// - A few buildings placed along the road
+// - Scattered trees avoiding the road with a small clearance
+// This is mostly kept for legacy or quick demos. For runtime/streaming,
+// see scene/TerrainStreamer.{hpp,cpp} which generates chunks on-the-fly.
+
 namespace {
-    // Build a curved road mesh from center points
+    // Build a curved road mesh from center points by offsetting to left/right
+    // using a 2D perpendicular of the smoothed local tangent and tessellating
+    // as a triangle strip (two triangles per segment).
     std::shared_ptr<Mesh> makeRoadRibbon(const std::vector<Vector3>& centers, float width, const Color& asphalt) {
         if (centers.size() < 2) return nullptr;
         const float half = width * 0.5f;
@@ -57,6 +69,7 @@ namespace {
                 uvs.insert(uvs.end(), {ua, va, ub, vb, uc, vc});
             };
 
+            // Two triangles per quad
             pushTri(L0, L1, R1, 0.f, v0, 0.f, v1, 1.f, v1);
             pushTri(L0, R1, R0, 0.f, v0, 1.f, v1, 1.f, v0);
             vCoord = v1;
@@ -76,6 +89,7 @@ namespace {
         return mesh;
     }
 
+    // Dispose mesh resources to avoid GPU memory leaks when replacing the env
     void disposeMeshesRecursive(Object3D& root) {
         root.traverseType<Mesh>([](Mesh& m) {
             if (auto g = m.geometry()) g->dispose();
@@ -83,6 +97,7 @@ namespace {
         });
     }
 
+    // Remove any previously attached environment under a known name
     void removeExistingEnvironment(Scene& scene) {
         if (auto obj = scene.getObjectByName("ENVIRONMENT_ROOT")) {
             disposeMeshesRecursive(*obj);
@@ -91,6 +106,13 @@ namespace {
     }
 }
 
+// Default overload: create with default config and attach
+void applyEnvironment(Scene& scene) {
+    EnvironmentConfig cfg{};
+    applyEnvironment(scene, cfg);
+}
+
+// Attach a freshly created environment Group to the scene
 void applyEnvironment(Scene& scene, const EnvironmentConfig& cfg) {
     removeExistingEnvironment(scene);
     scene.background = Color::skyblue;
@@ -98,6 +120,7 @@ void applyEnvironment(Scene& scene, const EnvironmentConfig& cfg) {
     scene.add(env);
 }
 
+// Build a standalone environment Group using the provided config
 std::shared_ptr<Group> createEnvironment(const EnvironmentConfig& cfg) {
     auto root = Group::create();
     root->name = "ENVIRONMENT_ROOT";
@@ -113,13 +136,13 @@ std::shared_ptr<Group> createEnvironment(const EnvironmentConfig& cfg) {
     auto groundMat = MeshPhongMaterial::create();
     groundMat->color = Color(0.15f, 0.5f, 0.15f);
     auto ground = Mesh::create(PlaneGeometry::create(S, S), groundMat);
-    ground->rotation.x = -math::PI / 2;
+    ground->rotation.x = -math::PI / 2; // lay flat
     ground->receiveShadow = true;
     root->add(ground);
 
     // Single curved road down the center
     const float roadW = cfg.roadWidth;
-    const float y = 0.01f;
+    const float y = 0.01f; // small lift to avoid z-fighting
     const Color asphalt(0.16f, 0.16f, 0.16f);
 
     std::vector<Vector3> roadCenters;
@@ -127,6 +150,7 @@ std::shared_ptr<Group> createEnvironment(const EnvironmentConfig& cfg) {
     const float startZ = -roadLength * 0.5f;
     const float endZ = roadLength * 0.5f;
 
+    // Sample centerline at regular steps and build the ribbon
     int numSegments = static_cast<int>((endZ - startZ) / cfg.roadSegment) + 1;
     for (int i = 0; i < numSegments; ++i) {
         float z = startZ + static_cast<float>(i) * cfg.roadSegment;
@@ -172,7 +196,7 @@ std::shared_ptr<Group> createEnvironment(const EnvironmentConfig& cfg) {
         }
     }
 
-    // Trees scattered around
+    // Trees scattered around but kept away from road by a small clearance
     if (cfg.addTrees) {
         const float half = S * 0.5f;
         const float clearance = roadW * 0.5f + 8.f;
@@ -181,7 +205,7 @@ std::shared_ptr<Group> createEnvironment(const EnvironmentConfig& cfg) {
             float x = frand(-half, half);
             float z = frand(-half, half);
 
-            // Check if too close to road
+            // Skip if too close to road centerline
             float xRoad = cfg.curveAmp * std::sin(cfg.curveFreq * z);
             if (std::abs(x - xRoad) < clearance) continue;
 

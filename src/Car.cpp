@@ -1,5 +1,6 @@
 #include "Car.hpp"
 #include <algorithm>
+#include <cmath>
 
 namespace {
     constexpr float clampf(float v, float lo, float hi) {

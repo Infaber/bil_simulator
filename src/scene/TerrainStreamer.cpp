@@ -7,19 +7,31 @@
 
 using namespace threepp;
 
+// Implementation overview
+// -----------------------
+// This file implements a simple chunk-based streaming system:
+// - Chunks are axis-aligned bands along Z with fixed length (chunkLength_)
+// - Each chunk contains: a ground tile, one curved road ribbon, some buildings, and some trees
+// - update() keeps a small window of chunks alive around the player's Z position
+// - Content is rebuilt per chunk index when needed and disposed when out of range
+
 namespace {
+    // Helper: Build a road mesh ribbon from a list of centerline points.
+    // We compute a 2D left/right offset using the local tangent per point,
+    // then tessellate the strip as a series of quads (two triangles).
     std::shared_ptr<Mesh> makeRoadRibbon(const std::vector<Vector3>& centers, float width, const Color& asphalt) {
         if (centers.size() < 2) return nullptr;
         const float half = width * 0.5f;
         std::vector<float> positions, normals, uvs;
 
+        // 2D perpendicular to a unit tangent (x,z plane)
         auto perp2D = [](const Vector3& t) {
             Vector3 p(-t.z, 0, t.x);
             p.normalize();
             return p;
         };
 
-        // Compute tangents for each point
+        // Compute smoothed tangents using neighbors to stabilize normals
         std::vector<Vector3> tangents(centers.size());
         for (size_t i = 0; i < centers.size(); ++i) {
             Vector3 t;
@@ -35,6 +47,7 @@ namespace {
             tangents[i] = t;
         }
 
+        // Tessellate strip as triangles; advance v texture coordinate by segment length
         float vCoord = 0.f;
         for (size_t i = 0; i + 1 < centers.size(); ++i) {
             const Vector3& c0 = centers[i];
@@ -42,10 +55,10 @@ namespace {
             const Vector3 p0 = perp2D(tangents[i]) * half;
             const Vector3 p1 = perp2D(tangents[i + 1]) * half;
 
-            const Vector3 L0 = c0 + p0;
-            const Vector3 R0 = c0 - p0;
-            const Vector3 L1 = c1 + p1;
-            const Vector3 R1 = c1 - p1;
+            const Vector3 L0 = c0 + p0; // left edge at segment start
+            const Vector3 R0 = c0 - p0; // right edge at segment start
+            const Vector3 L1 = c1 + p1; // left edge at segment end
+            const Vector3 R1 = c1 - p1; // right edge at segment end
 
             const float segLen = (c1 - c0).length();
             const float v0 = vCoord;
@@ -58,6 +71,7 @@ namespace {
                 uvs.insert(uvs.end(), {ua, va, ub, vb, uc, vc});
             };
 
+            // Two triangles per quad
             pushTri(L0, L1, R1, 0.f, v0, 0.f, v1, 1.f, v1);
             pushTri(L0, R1, R0, 0.f, v0, 1.f, v1, 1.f, v0);
             vCoord = v1;
@@ -78,16 +92,18 @@ namespace {
     }
 }
 
+// Constructor: create a root node and compute a chunk size from config
 TerrainStreamer::TerrainStreamer(Scene& scene, EnvironmentConfig cfg)
     : cfg_(cfg), scene_(&scene), rng_(std::random_device{}()) {
     root_ = Group::create();
-    root_->name = "WORLD_STREAM";
+    root_->name = "WORLD_STREAM"; // all streamed content lives under this group
     scene_->add(root_);
 
     // Derive chunk length from desired road segment length for nice tessellation
     chunkLength_ = std::max(40.f, cfg_.roadSegment * 10.f);
 }
 
+// Dispose helper: release GPU buffers and materials for meshes in a subtree
 void TerrainStreamer::disposeRecursive(Object3D& root) {
     root.traverseType<Mesh>([](Mesh& m) {
         if (auto g = m.geometry()) g->dispose();
@@ -95,6 +111,7 @@ void TerrainStreamer::disposeRecursive(Object3D& root) {
     });
 }
 
+// Create chunk if missing and attach to root
 void TerrainStreamer::ensureChunk(int idx) {
     if (chunks_.count(idx)) return;
     auto ch = buildChunk(idx);
@@ -102,18 +119,20 @@ void TerrainStreamer::ensureChunk(int idx) {
     root_->add(ch);
 }
 
+// Maintain a sliding window of chunks around centerIdx and remove others
 void TerrainStreamer::gcAround(int centerIdx) {
-    // Ensure required window
+    // Ensure required window exists
     for (int i = centerIdx - keepBack_; i <= centerIdx + keepAhead_; ++i) {
         ensureChunk(i);
     }
-    // Remove anything outside the window
+    // Collect chunks outside the window
     std::vector<int> toRemove;
     for (auto& [idx, grp] : chunks_) {
         if (idx < centerIdx - keepBack_ || idx > centerIdx + keepAhead_) {
             toRemove.push_back(idx);
         }
     }
+    // Dispose and detach out-of-range chunks
     for (int idx : toRemove) {
         auto it = chunks_.find(idx);
         if (it != chunks_.end()) {
@@ -124,7 +143,9 @@ void TerrainStreamer::gcAround(int centerIdx) {
     }
 }
 
+// Public entry point: call once per frame with the player's position
 void TerrainStreamer::update(const Vector3& playerPos) {
+    // Map player Z to a center chunk index
     int centerIdx = static_cast<int>(std::floor(playerPos.z / chunkLength_));
     if (centerIdx != lastCenterIdx_) {
         gcAround(centerIdx);
@@ -132,6 +153,7 @@ void TerrainStreamer::update(const Vector3& playerPos) {
     }
 }
 
+// Build a single chunk: ground tile, road ribbon, buildings, and trees
 std::shared_ptr<Group> TerrainStreamer::buildChunk(int idx) {
     auto grp = Group::create();
     grp->name = "CHUNK_" + std::to_string(idx);
@@ -139,21 +161,23 @@ std::shared_ptr<Group> TerrainStreamer::buildChunk(int idx) {
     const float S = cfg_.groundSize; // total width of world in X
     const float halfS = S * 0.5f;
 
+    // Chunk Z range [z0, z1]
     const float z0 = static_cast<float>(idx) * chunkLength_;
     const float z1 = z0 + chunkLength_;
 
-    // Ground tile for this chunk
+    // Ground tile: one plane per chunk so they can be culled/removed independently
     {
         auto gmat = MeshPhongMaterial::create();
         gmat->color = Color(0.15f, 0.5f, 0.15f);
         auto ground = Mesh::create(PlaneGeometry::create(S, chunkLength_), gmat);
-        ground->rotation.x = -math::PI / 2;
-        ground->position.z = z0 + chunkLength_ * 0.5f;
+        ground->rotation.x = -math::PI / 2;        // lay flat
+        ground->position.z = z0 + chunkLength_ * 0.5f; // center tile in the chunk
         ground->receiveShadow = true;
         grp->add(ground);
     }
 
-    // Road centers across this chunk
+    // Road: sample centerline with sine-based x offset to create a smooth curve,
+    // then build a ribbon mesh using the helper above.
     std::vector<Vector3> centers;
     int numSeg = static_cast<int>(std::ceil((z1 - z0) / cfg_.roadSegment));
     for (int i = 0; i <= numSeg; ++i) {
@@ -166,11 +190,11 @@ std::shared_ptr<Group> TerrainStreamer::buildChunk(int idx) {
     auto road = makeRoadRibbon(centers, cfg_.roadWidth, Color(0.16f, 0.16f, 0.16f));
     if (road) grp->add(road);
 
-    // Random helpers
+    // Random helpers for placements and sizes
     auto frand = [&](float a, float b) { return std::uniform_real_distribution<float>(a, b)(rng_); };
     auto irand = [&](int a, int b) { return std::uniform_int_distribution<int>(a, b)(rng_); };
 
-    // Buildings per chunk
+    // Buildings: simple colored boxes placed on either side of the road.
     if (cfg_.addBuildings) {
         std::vector<Color> colors = {
             Color(0.8f, 0.2f, 0.2f),
@@ -183,7 +207,7 @@ std::shared_ptr<Group> TerrainStreamer::buildChunk(int idx) {
             float w = frand(8.f, 16.f);
             float d = frand(8.f, 16.f);
             float h = frand(10.f, 30.f);
-            float side = (i % 2 == 0) ? 1.f : -1.f;
+            float side = (i % 2 == 0) ? 1.f : -1.f; // alternate sides of the road
             float xOffset = side * (cfg_.roadWidth * 0.5f + frand(10.f, 40.f));
             float zPos = frand(z0 + 4.f, z1 - 4.f);
             float xRoad = cfg_.curveAmp * std::sin(cfg_.curveFreq * zPos);
@@ -193,6 +217,7 @@ std::shared_ptr<Group> TerrainStreamer::buildChunk(int idx) {
             mat->shininess = 20;
 
             auto mesh = Mesh::create(BoxGeometry::create(w, h, d), mat);
+            // Clamp to stay within ground width
             mesh->position.set(std::clamp(xRoad + xOffset, -halfS + w * 0.5f, halfS - w * 0.5f), h * 0.5f, zPos);
             mesh->castShadow = true;
             mesh->receiveShadow = true;
@@ -200,11 +225,12 @@ std::shared_ptr<Group> TerrainStreamer::buildChunk(int idx) {
         }
     }
 
-    // Trees per chunk using density derived from cfg_.treeCount per SxS area
+    // Trees: simple trunk + crown primitives placed with a small road clearance.
     if (cfg_.addTrees && cfg_.groundSize > 1.f) {
+        // Derive trees-per-chunk from desired overall density (treeCount over SxS area)
         float density = static_cast<float>(cfg_.treeCount) / (cfg_.groundSize * cfg_.groundSize); // trees per unit^2
         int treesPerChunk = std::max(4, static_cast<int>(std::round(density * (S * chunkLength_))));
-        float clearance = cfg_.roadWidth * 0.5f + 8.f;
+        float clearance = cfg_.roadWidth * 0.5f + 8.f; // keep some distance from road
         int tries = 0;
         int placed = 0;
         while (placed < treesPerChunk && tries < treesPerChunk * 10) {
@@ -212,7 +238,7 @@ std::shared_ptr<Group> TerrainStreamer::buildChunk(int idx) {
             float x = frand(-halfS, halfS);
             float z = frand(z0, z1);
             float xRoad = cfg_.curveAmp * std::sin(cfg_.curveFreq * z);
-            if (std::abs(x - xRoad) < clearance) continue;
+            if (std::abs(x - xRoad) < clearance) continue; // too close to road
 
             float totalH = frand(4.f, 8.f);
             float trunkH = totalH * 0.6f;
