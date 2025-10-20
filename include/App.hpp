@@ -7,6 +7,7 @@
 
 class InputHandler; // forward decl
 class CameraController; // forward decl
+class TerrainStreamer; // forward decl
 
 class App /* no longer a KeyListener */ {
 public:
@@ -26,6 +27,7 @@ private:
 
     std::shared_ptr<InputHandler> inputHandler_;
     std::unique_ptr<CameraController> cameraController_;
+    std::unique_ptr<TerrainStreamer> streamer_; // streaming world
 
     EnvironmentConfig envCfg_{}; // base config for environment creation
 

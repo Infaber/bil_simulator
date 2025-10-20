@@ -9,8 +9,6 @@ void InputHandler::onKeyPressed(KeyEvent event) {
         case Key::A: if (onLeft) onLeft(true); break;
         case Key::D: if (onRight) onRight(true); break;
         case Key::R: if (onReset) onReset(); break;
-        case Key::G: if (onRegenerate) onRegenerate(); break; // regenerate environment
-        case Key::T: if (onToggleAuto) onToggleAuto(); break; // toggle auto-regeneration
         default: break;
     }
 }

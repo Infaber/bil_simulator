@@ -3,8 +3,7 @@
 #include "scene/Lights.hpp"
 #include "scene/CameraController.hpp"
 #include "InputHandler.hpp"
-#include <iostream>
-#include <random>
+#include "scene/TerrainStreamer.hpp"
 
 using namespace threepp;
 
@@ -26,7 +25,6 @@ App::App()
     inputHandler_->onLeft     = [this](bool v) { input_.left     = v; };
     inputHandler_->onRight    = [this](bool v) { input_.right    = v; };
     inputHandler_->onReset    = [this]()      { car_.reset();        };
-    inputHandler_->onRegenerate = [this]()    { applyEnvironment(*scene_, envCfg_); };
 }
 
 App::~App() = default;
@@ -40,15 +38,14 @@ void App::setupScene() {
     envCfg_.curveAmp = 6.f;
     envCfg_.curveFreq = 0.015f;
     envCfg_.roadSegment = 8.f;
-    envCfg_.addMarkings = false; // cleaner with curves
     envCfg_.addBuildings = true;
     envCfg_.minBuildingsPerCell = 1;
     envCfg_.maxBuildingsPerCell = 4;
     envCfg_.addTrees = true;
     envCfg_.treeCount = 300;
 
-    // Build initial environment
-    applyEnvironment(*scene_, envCfg_);
+    // Initialize streaming world
+    streamer_ = std::make_unique<TerrainStreamer>(*scene_, envCfg_);
 
     // Lights
     auto lights = createLights();
@@ -75,7 +72,7 @@ void App::setupScene() {
             }
         });
         scene_->add(carMesh_);
-    } catch (const std::exception& e) {
+    } catch (const std::exception&) {
         auto carMat = MeshPhongMaterial::create(); carMat->color = Color::red; carMat->shininess = 80;
         auto carGeo = BoxGeometry::create(1.5, 0.6, 2.8);
         auto fallbackMesh = Mesh::create(carGeo, carMat);
@@ -100,6 +97,7 @@ void App::run() {
         carMesh_->rotation.y = car_.yaw;
 
         if (cameraController_) cameraController_->update(dt);
+        if (streamer_) streamer_->update(carMesh_->position);
 
         renderer_.render(*scene_, *camera_);
     });
