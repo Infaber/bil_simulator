@@ -19,7 +19,9 @@ add_executable(threepp_bib
         apps/main.cpp
         src/Car.cpp
         src/App.cpp
+        src/InputHandler.cpp
         src/scene/Lights.cpp
+        src/scene/Environment.cpp
 )
 target_include_directories(threepp_bib
     PUBLIC

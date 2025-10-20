@@ -2,15 +2,16 @@
 
 #include "Car.hpp"
 #include "threepp/threepp.hpp"
+#include <memory>
 
-class App : public threepp::KeyListener {
+class InputHandler; // forward decl
+class CameraController; // forward decl
+
+class App /* no longer a KeyListener */ {
 public:
     App();
+    ~App();
     void run();
-
-    // --- fra KeyListener ---
-    void onKeyPressed(threepp::KeyEvent event) override;
-    void onKeyReleased(threepp::KeyEvent event) override;
 
 private:
     threepp::Canvas canvas_;
@@ -22,6 +23,8 @@ private:
     Car car_;
     CarInput input_;
 
-    void update(float dt);
+    std::shared_ptr<InputHandler> inputHandler_;
+    std::unique_ptr<CameraController> cameraController_;
+
     void setupScene();
 };
