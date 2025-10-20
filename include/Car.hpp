@@ -28,8 +28,8 @@ public:
     // Tuning parameters
     float maxSpeed{40.f};   // max forward speed (m/s)
     float accel{50.f};      // throttle acceleration (m/s^2)
-    float brake{29.f};      // braking deceleration (m/s^2)
-    float friction{8.f};    // passive drag toward 0 speed (m/s^2)
+    float brake{26.f};      // braking deceleration (m/s^2)
+    float friction{10.f};    // passive drag toward 0 speed (m/s^2)
     float turnRate{2.f};    // base yaw rate (rad/s) at full speed
 
     // Advance the car state by dt seconds using simple physics.

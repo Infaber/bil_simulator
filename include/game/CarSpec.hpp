@@ -6,16 +6,8 @@
 struct CarSpec {
     std::string name;
 
-    // Tuning parameters
-    float maxSpeed{100.f};
-    float accel{140.f};
-    float brake{150.f};
-    float friction{4.f};
-    float turnRate{2.f};
-
-    // Visuals
-    threepp::Color color{threepp::Color::red};
+    // Visuals and asset
+    threepp::Color color{threepp::Color::red}; // used only for fallback primitives or when MTL is missing
     float scale{1.0f};
     std::string modelPath{"assets/lambo.obj"}; // default asset
 };
-

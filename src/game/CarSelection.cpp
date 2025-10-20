@@ -2,12 +2,16 @@
 #include "game/CarCatalog.hpp"
 #include "threepp/loaders/OBJLoader.hpp"
 #include <filesystem>
+#include <algorithm>
+#include <threepp/math/Box3.hpp>
+#include <cmath>
 
 using namespace threepp;
 
 namespace {
     constexpr float kSpacing = 4.0f;
-    constexpr float kPreviewScale = 0.6f; // shrink previews
+    constexpr float kPreviewScale = 0.7f; // zoom previews a bit more
+    constexpr float kSpinSelected = 0.7f;  // rad/s for selected item
 }
 
 CarSelection::CarSelection(std::shared_ptr<threepp::Scene> scene)
@@ -55,8 +59,11 @@ void CarSelection::prev() {
     updateHighlight();
 }
 
-void CarSelection::update(float /*dt*/) {
-    // No-op for now: simple immediate positioning
+void CarSelection::update(float dt) {
+    // Only spin the currently selected item
+    if (index_ >= 0 && index_ < static_cast<int>(items_.size())) {
+        items_[index_]->rotation.y += kSpinSelected * dt;
+    }
 }
 
 const CarSpec& CarSelection::currentSpec() const {
@@ -85,10 +92,13 @@ void CarSelection::rebuild() {
 void CarSelection::updateHighlight() {
     for (size_t i = 0; i < items_.size(); ++i) {
         const float base = baseScales_.at(i);
-        const float s = (static_cast<int>(i) == index_) ? base * 1.2f : base;
+        const bool isSel = (static_cast<int>(i) == index_);
+        const float s = isSel ? base * 1.2f : base;
         items_[i]->scale.set(s, s, s);
         // Slight vertical offset for selected
-        items_[i]->position.y = (static_cast<int>(i) == index_) ? 0.5f : 0.3f;
+        items_[i]->position.y = isSel ? 0.5f : 0.3f;
+        // Reset rotation for all non-selected (and also selected so it starts from "forward")
+        items_[i]->rotation.y = 0.0f;
     }
 }
 
@@ -101,19 +111,40 @@ std::shared_ptr<threepp::Object3D> CarSelection::buildPreview(const CarSpec& spe
     // Try to load the real model for preview; if missing, use a box
     try {
         if (!std::filesystem::exists(objPath)) throw std::runtime_error("obj not found");
+
         threepp::OBJLoader loader;
         auto group = loader.load(objPath);
-        group->scale.set(0.01f, 0.01f, 0.01f);
+
+        // Determine scale: for discovered cars under assets/cars/*, auto-scale; otherwise legacy 0.01
+        const bool isDiscovered = (spec.modelPath.find("assets/cars/") != std::string::npos);
+        float uniformScale = 0.01f;
+        if (isDiscovered) {
+            auto prevScale = group->scale;
+            group->scale.set(1, 1, 1);
+            threepp::Box3 box; box.setFromObject(*group);
+            threepp::Vector3 size; box.getSize(size);
+            float maxDim = std::max({size.x, size.y, size.z});
+            if (maxDim > 0.00001f && std::isfinite(maxDim)) {
+                const float target = 4.5f; // ~car length
+                uniformScale = target / maxDim;
+            }
+            group->scale.copy(prevScale);
+        }
+
+        group->scale.set(uniformScale, uniformScale, uniformScale);
         group->scale.multiplyScalar(spec.scale * kPreviewScale);
         group->traverse([&](threepp::Object3D& obj) {
             if (auto mesh = dynamic_cast<threepp::Mesh*>(&obj)) {
                 if (mesh->geometry()->getAttribute("normal") == nullptr) {
                     mesh->geometry()->computeVertexNormals();
                 }
-                auto mat = threepp::MeshPhongMaterial::create();
-                mat->color = spec.color;
-                mat->shininess = 80;
-                mesh->material() = mat;
+                // Preserve OBJ/MTL materials; only assign a basic one if missing
+                if (!mesh->material()) {
+                    auto mat = threepp::MeshPhongMaterial::create();
+                    mat->color = spec.color;
+                    mat->shininess = 80;
+                    mesh->material() = mat;
+                }
                 mesh->castShadow = true; mesh->receiveShadow = true;
             }
         });

@@ -8,6 +8,9 @@
 #include "game/CarSpec.hpp"
 #include <filesystem>
 #include <iostream>
+#include <algorithm>
+#include <threepp/math/Box3.hpp>
+#include <cmath>
 
 using namespace threepp;
 
@@ -77,8 +80,8 @@ void App::startSelection() {
         carMesh_.reset();
     }
 
-    // Camera static view for selection
-    camera_->position.set(0, 6, 14);
+    // Camera static view for selection (closer for better preview)
+    camera_->position.set(0, 5, 10);
     camera_->lookAt(0, 0.3f, 0);
 
     if (!selection_) selection_ = std::make_unique<CarSelection>(scene_);
@@ -102,12 +105,7 @@ void App::confirmSelection() {
 }
 
 void App::createCarFromSpec(const CarSpec& spec) {
-    // Apply tuning to car model
-    car_.maxSpeed = spec.maxSpeed;
-    car_.accel = spec.accel;
-    car_.brake = spec.brake;
-    car_.friction = spec.friction;
-    car_.turnRate = spec.turnRate;
+    // Reset car state; tuning comes from Car.hpp defaults
     car_.reset();
 
     // Remove previous mesh if any
@@ -132,23 +130,56 @@ void App::createCarFromSpec(const CarSpec& spec) {
 
         threepp::OBJLoader loader;
         carMesh_ = loader.load(objPath);
-        carMesh_->scale.set(0.01f, 0.01f, 0.01f);
+
+        // Determine scale: for discovered cars under assets/cars/*, auto-scale to target length; otherwise legacy 0.01
+        const bool isDiscovered = (spec.modelPath.find("assets/cars/") != std::string::npos);
+        float uniformScale = 0.01f; // legacy default
+        if (isDiscovered) {
+            // Compute unscaled bounding box
+            auto prevScale = carMesh_->scale;
+            carMesh_->scale.set(1, 1, 1);
+            threepp::Box3 box;
+            box.setFromObject(*carMesh_);
+            threepp::Vector3 size;
+            box.getSize(size);
+            float maxDim = std::max({size.x, size.y, size.z});
+            if (maxDim <= 0.00001f || !std::isfinite(maxDim)) {
+                // Fallback to legacy if invalid
+                uniformScale = 0.01f;
+            } else {
+                // Aim for ~4.5m overall size (length or max dim)
+                const float target = 4.5f;
+                uniformScale = target / maxDim;
+            }
+            carMesh_->scale.copy(prevScale);
+        }
+
+        // Apply final scale with per-car multiplier
+        carMesh_->scale.set(uniformScale, uniformScale, uniformScale);
         carMesh_->scale.multiplyScalar(spec.scale);
         carMesh_->position.y = 0.3f;
 
+        int overridden = 0;
         carMesh_->traverse([&](threepp::Object3D& obj) {
             if (auto mesh = dynamic_cast<threepp::Mesh*>(&obj)) {
                 if (mesh->geometry()->getAttribute("normal") == nullptr) {
                     mesh->geometry()->computeVertexNormals();
                 }
-                auto mat = threepp::MeshPhongMaterial::create();
-                mat->color = spec.color;
-                mat->specular = threepp::Color::white;
-                mat->shininess = 120;
-                mesh->material() = mat;
+                // Preserve OBJ/MTL materials; only assign a basic one if missing
+                if (!mesh->material()) {
+                    auto mat = threepp::MeshPhongMaterial::create();
+                    mat->color = spec.color;
+                    mat->specular = threepp::Color::white;
+                    mat->shininess = 120;
+                    mesh->material() = mat;
+                    overridden++;
+                }
                 mesh->castShadow = true; mesh->receiveShadow = true;
             }
         });
+        if (overridden > 0) {
+            std::cout << "[Car] Applied default material to " << overridden << " submesh(es) due to missing MTL/material." << std::endl;
+        }
         scene_->add(carMesh_);
         std::cout << "[Car] OBJ loaded and added to scene." << std::endl;
     } catch (const std::exception& e) {
