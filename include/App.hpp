@@ -2,6 +2,7 @@
 
 #include "Car.hpp"
 #include "threepp/threepp.hpp"
+#include "scene/Environment.hpp"
 #include <memory>
 
 class InputHandler; // forward decl
@@ -25,6 +26,8 @@ private:
 
     std::shared_ptr<InputHandler> inputHandler_;
     std::unique_ptr<CameraController> cameraController_;
+
+    EnvironmentConfig envCfg_{}; // base config for environment creation
 
     void setupScene();
 };

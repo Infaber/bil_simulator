@@ -1,5 +1,6 @@
 #pragma once
 #include <threepp/threepp.hpp>
+#include <memory>
 
 // Configuration for procedural environment generation
 struct EnvironmentConfig {
@@ -40,8 +41,11 @@ struct EnvironmentConfig {
     unsigned int seed = 0u;
 };
 
-// Default environment
+// Default environment: keeps backwards compatibility
 void applyEnvironment(threepp::Scene& scene);
 
-// Procedural environment with configuration
+// Procedural environment with configuration: keeps backwards compatibility
 void applyEnvironment(threepp::Scene& scene, const EnvironmentConfig& cfg);
+
+// Factory: build and return a Group containing the generated environment
+std::shared_ptr<threepp::Group> createEnvironment(const EnvironmentConfig& cfg);
