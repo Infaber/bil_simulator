@@ -31,6 +31,7 @@ add_executable(threepp_bib
         src/scene/Lights.cpp
         src/scene/Environment.cpp
         src/scene/TerrainStreamer.cpp
+        src/scene/Sky.cpp
         src/game/CarCatalog.cpp
         src/game/CarSelection.cpp
 )

@@ -6,6 +6,7 @@
 #include "scene/TerrainStreamer.hpp"
 #include "game/CarSelection.hpp"
 #include "game/CarSpec.hpp"
+#include "scene/Sky.hpp"
 #include <filesystem>
 #include <iostream>
 #include <algorithm>
@@ -70,6 +71,13 @@ void App::setupScene() {
     // Lights
     auto lights = createLights();
     scene_->add(lights);
+
+    // Sky: textured dome that follows the camera
+    if (!sky_) sky_ = std::make_unique<Sky>(scene_);
+#ifndef PROJECT_SOURCE_DIR
+#define PROJECT_SOURCE_DIR ""
+#endif
+    sky_->init(std::string(PROJECT_SOURCE_DIR) + "/assets/sky/skyc.png"); // put your PNG here
 }
 
 void App::startSelection() {
@@ -202,7 +210,7 @@ void App::run() {
 
         if (state_ == AppState::Selecting) {
             if (selection_) selection_->update(dt);
-            // Render selection scene
+            if (sky_) sky_->update(camera_);
             renderer_.render(*scene_, *camera_);
             return;
         }
@@ -217,6 +225,7 @@ void App::run() {
         // Stream terrain around the car's current position each frame
         if (streamer_) streamer_->update(carMesh_->position);
 
+        if (sky_) sky_->update(camera_);
         renderer_.render(*scene_, *camera_);
     });
 }

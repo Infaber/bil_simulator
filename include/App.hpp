@@ -10,6 +10,7 @@ class CameraController; // forward decl
 class TerrainStreamer; // forward decl
 class CarSelection; // forward decl
 struct CarSpec; // forward decl
+class Sky; // forward decl
 
 class App /* no longer a KeyListener */ {
 public:
@@ -33,6 +34,7 @@ private:
     std::unique_ptr<CameraController> cameraController_;
     std::unique_ptr<TerrainStreamer> streamer_; // streaming world
     std::unique_ptr<CarSelection> selection_;
+    std::unique_ptr<Sky> sky_;
 
     AppState state_{AppState::Selecting};
 
