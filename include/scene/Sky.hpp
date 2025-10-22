@@ -16,8 +16,10 @@ public:
     // Position the dome at the camera so it's always around the viewer
     void update(const std::shared_ptr<threepp::Camera>& camera);
 
+    // Toggle visibility
+    void setVisible(bool v);
+
 private:
     std::shared_ptr<threepp::Scene> scene_;
     std::shared_ptr<threepp::Mesh> dome_;
 };
-

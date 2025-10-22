@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="CopilotDiffPersistence">
+    <option name="pendingDiffs">
+      <map>
+        <entry key="$PROJECT_DIR$/include/scene/Sky.hpp">
+          <value>
+            <PendingDiffInfo>
+              <option name="filePath" value="$PROJECT_DIR$/include/scene/Sky.hpp" />
+              <option name="originalContent" value="#pragma once&#10;#include &lt;memory&gt;&#10;#include &lt;string&gt;&#10;&#10;namespace threepp { class Scene; class Mesh; class Camera; }&#10;&#10;// SkyDome: large textured sphere that follows the camera&#10;class Sky {&#10;public:&#10;    explicit Sky(std::shared_ptr&lt;threepp::Scene&gt; scene);&#10;    ~Sky();&#10;&#10;    // Initialize with texture path; if missing, falls back to solid color&#10;    void init(const std::string&amp; texturePath);&#10;&#10;    // Position the dome at the camera so it's always around the viewer&#10;    void update(const std::shared_ptr&lt;threepp::Camera&gt;&amp; camera);&#10;&#10;    // Toggle visibility&#10;    void setVisible(bool v);&#10;&#10;private:&#10;    std::shared_ptr&lt;threepp::Scene&gt; scene_;&#10;    std::shared_ptr&lt;threepp::Mesh&gt; dome_;&#10;};&#10;" />
+              <option name="updatedContent" value="#pragma once&#10;#include &lt;memory&gt;&#10;#include &lt;string&gt;&#10;&#10;namespace threepp { class Scene; class Mesh; class Camera; }&#10;&#10;// SkyDome: large textured sphere that follows the camera&#10;class Sky {&#10;public:&#10;    explicit Sky(std::shared_ptr&lt;threepp::Scene&gt; scene);&#10;    ~Sky();&#10;&#10;    // Initialize with texture path; if missing, falls back to solid color&#10;    void init(const std::string&amp; texturePath);&#10;&#10;    // Position the dome at the camera so it's always around the viewer&#10;    void update(const std::shared_ptr&lt;threepp::Camera&gt;&amp; camera);&#10;&#10;    // Toggle visibility&#10;    void setVisible(bool v);&#10;&#10;private:&#10;    std::shared_ptr&lt;threepp::Scene&gt; scene_;&#10;    std::shared_ptr&lt;threepp::Mesh&gt; dome_;&#10;};" />
+            </PendingDiffInfo>
+          </value>
+        </entry>
+      </map>
+    </option>
+  </component>
+</project>

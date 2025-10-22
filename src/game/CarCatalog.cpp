@@ -72,14 +72,12 @@ void discoverCars(std::vector<CarSpec>& out) {
         if (std::filesystem::exists(nameTxt)) {
             std::ifstream in(nameTxt);
             std::string line; if (std::getline(in, line)) { if (!line.empty()) s.name = line; }
-            // Re-tint fallback color if name changed
             s.color = colorFromName(s.name);
         }
         const auto scaleTxt = dirPath / "scale.txt";
         if (std::filesystem::exists(scaleTxt)) {
             std::ifstream in(scaleTxt); float val{}; if (in >> val && val > 0.f && val < 1000.f) { s.scale = val; }
         }
-        // NOTE: No color/force overrides here anymore; MTL should define appearance.
 
         // store as project-relative forward-slashed path
         std::string rel = std::filesystem::relative(objPath, root).generic_string();

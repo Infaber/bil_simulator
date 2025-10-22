@@ -6,12 +6,9 @@
 #include <string>
 #include "game/CarSpec.hpp"
 
-// CarSelection
-// -------------
-// Small, self-contained selection carousel for choosing a CarSpec.
-// - Builds preview objects (model or fallback box) with color and scale from spec
-// - Arranges them along X with the selected one highlighted
-// - Exposes prev/next/confirm via App wiring
+// CarSelection (carousel)
+// -----------------------
+// Simple carousel that lays out all cars along X. Only the selected one is highlighted and spins.
 class CarSelection {
 public:
     explicit CarSelection(std::shared_ptr<threepp::Scene> scene);
@@ -26,8 +23,7 @@ public:
 
     void update(float dt);
 
-    // Access the currently selected spec
-    const CarSpec& currentSpec() const;
+    [[nodiscard]] const CarSpec& currentSpec() const;
 
 private:
     std::shared_ptr<threepp::Scene> scene_;

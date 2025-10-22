@@ -15,8 +15,9 @@ void Sky::init(const std::string& texturePath) {
     // Material
     auto mat = MeshBasicMaterial::create();
     mat->depthWrite = false; // don't write to depth buffer
+    mat->depthTest = true;   // respect depth so scene objects can draw over it
     mat->fog = false;        // not affected by scene fog
-    mat->side = Side::Back; // render inside faces
+    mat->side = Side::Back;  // render inside faces
 
     // Try load texture
     try {
@@ -43,4 +44,8 @@ void Sky::update(const std::shared_ptr<threepp::Camera>& camera) {
     if (!dome_ || !camera) return;
     // Follow camera position
     dome_->position.copy(camera->position);
+}
+
+void Sky::setVisible(bool v) {
+    if (dome_) dome_->visible = v;
 }

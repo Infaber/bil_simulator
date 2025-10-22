@@ -11,7 +11,6 @@
 #include <iostream>
 #include <algorithm>
 #include <threepp/math/Box3.hpp>
-#include <cmath>
 
 using namespace threepp;
 
@@ -39,10 +38,17 @@ App::App()
     inputHandler_->onLookBack = [this](bool v) { if (state_ == AppState::Playing && cameraController_) cameraController_->setLookBack(v); };
     inputHandler_->onToggleCamera = [this]() { if (state_ == AppState::Playing && cameraController_) cameraController_->togglePerspective(); };
 
-    // Selection controls
+    // Selection controls (cycle cars)
     inputHandler_->onSelectPrev = [this]() { if (state_ == AppState::Selecting && selection_) selection_->prev(); };
     inputHandler_->onSelectNext = [this]() { if (state_ == AppState::Selecting && selection_) selection_->next(); };
     inputHandler_->onSelectConfirm = [this]() { if (state_ == AppState::Selecting) confirmSelection(); };
+
+    // Window resize: update renderer & camera
+    canvas_.onWindowResize([&](WindowSize size) {
+        camera_->aspect = size.aspect();
+        camera_->updateProjectionMatrix();
+        renderer_.setSize(size);
+    });
 
     // Start in selection mode
     startSelection();
@@ -51,8 +57,9 @@ App::App()
 App::~App() = default;
 
 void App::setupScene() {
-    // set background once
+    // Default background (gameplay)
     scene_->background = Color::skyblue;
+    renderer_.setClearColor(Color::skyblue);
 
     // Configure base environment generation parameters used by the streamer
     envCfg_.roadWidth = 14.f;
@@ -77,7 +84,7 @@ void App::setupScene() {
 #ifndef PROJECT_SOURCE_DIR
 #define PROJECT_SOURCE_DIR ""
 #endif
-    sky_->init(std::string(PROJECT_SOURCE_DIR) + "/assets/sky/skyc.png"); // put your PNG here
+    sky_->init(std::string(PROJECT_SOURCE_DIR) + "/assets/sky/skyc.png");
 }
 
 void App::startSelection() {
@@ -88,7 +95,12 @@ void App::startSelection() {
         carMesh_.reset();
     }
 
-    // Camera static view for selection (closer for better preview)
+    // Ensure normal background and sky are visible in selection
+    scene_->background = Color::skyblue;
+    renderer_.setClearColor(Color::skyblue);
+    if (sky_) sky_->setVisible(true);
+
+    // Camera static view for selection
     camera_->position.set(0, 5, 10);
     camera_->lookAt(0, 0.3f, 0);
 
@@ -104,10 +116,10 @@ void App::confirmSelection() {
 
     createCarFromSpec(spec);
 
-    // Camera follows car via CameraController
-    camera_->position.set(0, 7, 18);
+    // Camera follows car via CameraController (closer and a bit lower)
+    camera_->position.set(0, 4.5f, 9.0f);
     camera_->lookAt(carMesh_->position);
-    cameraController_ = std::make_unique<CameraController>(camera_, carMesh_, 18.f, 6.5f, 3.f);
+    cameraController_ = std::make_unique<CameraController>(camera_, carMesh_, 9.0f, 4.5f, 3.f);
 
     state_ = AppState::Playing;
 }

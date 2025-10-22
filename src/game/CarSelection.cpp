@@ -4,14 +4,13 @@
 #include <filesystem>
 #include <algorithm>
 #include <threepp/math/Box3.hpp>
-#include <cmath>
 
 using namespace threepp;
 
 namespace {
-    constexpr float kSpacing = 4.0f;
-    constexpr float kPreviewScale = 0.7f; // zoom previews a bit more
-    constexpr float kSpinSelected = 0.7f;  // rad/s for selected item
+    constexpr float kSpacing = 5.5f;       // distance between previews along X (slightly increased)
+    constexpr float kPreviewScale = 1.0f;  // preview scale
+    constexpr float kSpinSpeed = 0.7f;     // rad/s for selected item only
 }
 
 CarSelection::CarSelection(std::shared_ptr<threepp::Scene> scene)
@@ -22,8 +21,7 @@ CarSelection::CarSelection(std::shared_ptr<threepp::Scene> scene)
     for (const auto& s : CarCatalog::all()) specs_.push_back(s);
 
     rebuild();
-    root_->visible = false;
-    // Do not add to scene until show() is called
+    root_->visible = false; // add on show
 }
 
 CarSelection::~CarSelection() = default;
@@ -60,9 +58,9 @@ void CarSelection::prev() {
 }
 
 void CarSelection::update(float dt) {
-    // Only spin the currently selected item
+    // Spin only the currently selected item
     if (index_ >= 0 && index_ < static_cast<int>(items_.size())) {
-        items_[index_]->rotation.y += kSpinSelected * dt;
+        items_[index_]->rotation.y += kSpinSpeed * dt;
     }
 }
 
@@ -73,7 +71,7 @@ const CarSpec& CarSelection::currentSpec() const {
 void CarSelection::rebuild() {
     items_.clear();
     baseScales_.clear();
-    root_->children.clear();
+    root_->clear();
 
     for (size_t i = 0; i < specs_.size(); ++i) {
         const auto& spec = specs_[i];
@@ -81,7 +79,6 @@ void CarSelection::rebuild() {
         item->position.set(static_cast<float>(i) * kSpacing, 0.3f, 0.0f);
         root_->add(item);
         items_.push_back(item);
-        // Capture the actual initial uniform scale of the item as the base
         baseScales_.push_back(item->scale.x);
     }
     index_ = 0;
@@ -90,15 +87,14 @@ void CarSelection::rebuild() {
 }
 
 void CarSelection::updateHighlight() {
+    // Reset rotation of all non-selected items and keep a consistent scale/height
     for (size_t i = 0; i < items_.size(); ++i) {
         const float base = baseScales_.at(i);
-        const bool isSel = (static_cast<int>(i) == index_);
-        const float s = isSel ? base * 1.2f : base;
-        items_[i]->scale.set(s, s, s);
-        // Slight vertical offset for selected
-        items_[i]->position.y = isSel ? 0.5f : 0.3f;
-        // Reset rotation for all non-selected (and also selected so it starts from "forward")
-        items_[i]->rotation.y = 0.0f;
+        items_[i]->scale.set(base, base, base);
+        items_[i]->position.y = 0.3f;
+        if (static_cast<int>(i) != index_) {
+            items_[i]->rotation.y = 0.0f;
+        }
     }
 }
 
@@ -115,10 +111,16 @@ std::shared_ptr<threepp::Object3D> CarSelection::buildPreview(const CarSpec& spe
         threepp::OBJLoader loader;
         auto group = loader.load(objPath);
 
-        // Determine scale: for discovered cars under assets/cars/*, auto-scale; otherwise legacy 0.01
-        const bool isDiscovered = (spec.modelPath.find("assets/cars/") != std::string::npos);
+        // If the loaded group contains no meshes, fall back to a simple box
+        int meshCount = 0;
+        group->traverse([&](threepp::Object3D& obj) {
+            if (dynamic_cast<threepp::Mesh*>(&obj)) meshCount++;
+        });
+        if (meshCount == 0) throw std::runtime_error("obj has no meshes");
+
+        // Autoscale by bounding box to a reasonable target length regardless of path
         float uniformScale = 0.01f;
-        if (isDiscovered) {
+        {
             auto prevScale = group->scale;
             group->scale.set(1, 1, 1);
             threepp::Box3 box; box.setFromObject(*group);
