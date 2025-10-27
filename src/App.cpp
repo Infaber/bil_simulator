@@ -1,5 +1,5 @@
 #include "App.hpp"
-#include "threepp/loaders/OBJLoader.hpp"
+#include "game/CarBuilder.hpp"
 #include "scene/Lights.hpp"
 #include "scene/CameraController.hpp"
 #include "InputHandler.hpp"
@@ -7,12 +7,11 @@
 #include "game/CarSelection.hpp"
 #include "game/CarSpec.hpp"
 #include "scene/Sky.hpp"
-#include <filesystem>
-#include <iostream>
-#include <algorithm>
-#include <threepp/math/Box3.hpp>
+#include <cmath>
 
 using namespace threepp;
+
+// Removed heavy helpers and loaders: now delegated to CarBuilder
 
 App::App()
     : canvas_("Bilsimulator", {{"aa", 4}}),
@@ -32,11 +31,10 @@ App::App()
     inputHandler_->onBackward = [this](bool v) { if (state_ == AppState::Playing) input_.backward = v; };
     inputHandler_->onLeft     = [this](bool v) { if (state_ == AppState::Playing) input_.left     = v; };
     inputHandler_->onRight    = [this](bool v) { if (state_ == AppState::Playing) input_.right    = v; };
-    inputHandler_->onReset    = [this]()      { if (state_ == AppState::Playing) car_.reset();        };
+    inputHandler_->onReset    = [this]()      { if (state_ == AppState::Playing && physics_) physics_->resetCar(); };
 
-    // Camera controls (guarded by state)
-    inputHandler_->onLookBack = [this](bool v) { if (state_ == AppState::Playing && cameraController_) cameraController_->setLookBack(v); };
-    inputHandler_->onToggleCamera = [this]() { if (state_ == AppState::Playing && cameraController_) cameraController_->togglePerspective(); };
+    // Camera control: single-button cycling on Q
+    inputHandler_->onCycleCamera = [this]() { if (state_ == AppState::Playing && cameraController_) cameraController_->cycleMode(); };
 
     // Selection controls (cycle cars)
     inputHandler_->onSelectPrev = [this]() { if (state_ == AppState::Selecting && selection_) selection_->prev(); };
@@ -75,8 +73,8 @@ void App::setupScene() {
     // Initialize streaming world: dynamically generates chunks around the car
     streamer_ = std::make_unique<TerrainStreamer>(*scene_, envCfg_);
 
-    // Initialize collision system (BVH-based) operating on scene obstacles
-    collision_ = std::make_unique<CollisionSystem>(scene_);
+    // Initialize Bullet physics world operating on scene obstacles and car
+    physics_ = std::make_unique<PhysicsWorld>(scene_, envCfg_);
 
     // Lights
     auto lights = createLights();
@@ -97,6 +95,8 @@ void App::startSelection() {
         carMesh_->parent->remove(*carMesh_);
         carMesh_.reset();
     }
+    wheels_.clear();
+    lastCarPos_.set(0,0,0);
 
     // Ensure normal background and sky are visible in selection
     scene_->background = Color::skyblue;
@@ -119,6 +119,12 @@ void App::confirmSelection() {
 
     createCarFromSpec(spec);
 
+    // Provide physics with the car visual and reset to origin
+    if (physics_) {
+        physics_->setCarMesh(carMesh_);
+        physics_->resetCar();
+    }
+
     // Camera follows car via CameraController (closer and a bit lower)
     camera_->position.set(0, 4.5f, 9.0f);
     camera_->lookAt(carMesh_->position);
@@ -128,94 +134,28 @@ void App::confirmSelection() {
 }
 
 void App::createCarFromSpec(const CarSpec& spec) {
-    // Reset car state; tuning comes from Car.hpp defaults
-    car_.reset();
-
     // Remove previous mesh if any
     if (carMesh_ && carMesh_->parent) {
         carMesh_->parent->remove(*carMesh_);
     }
 
-#ifndef PROJECT_SOURCE_DIR
-#define PROJECT_SOURCE_DIR ""
-#endif
-    const std::string objPath = std::string(PROJECT_SOURCE_DIR) + "/" + spec.modelPath;
+    // Delegate building to CarBuilder
+    const game::BuiltCar built = game::buildCar(spec);
+    carMesh_ = built.root;
+    if (carMesh_) scene_->add(carMesh_);
 
-    // Diagnostics
-    std::cout << "[Car] Loading OBJ: " << objPath << std::endl;
-    if (!std::filesystem::exists(objPath)) {
-        std::cout << "[Car] OBJ not found, falling back to simple box." << std::endl;
+    // Populate wheel refs
+    wheels_.clear();
+    wheels_.reserve(built.wheels.size());
+    for (const auto& w : built.wheels) {
+        threepp::Object3D* pivot;
+        threepp::Vector3 axis;
+        float radius;
+        std::tie(pivot, axis, radius) = w;
+        wheels_.push_back(WheelRef{pivot, axis, radius, 0.0f});
     }
 
-    // Try to load model; fall back to simple box with color
-    try {
-        if (!std::filesystem::exists(objPath)) throw std::runtime_error("obj not found");
-
-        threepp::OBJLoader loader;
-        carMesh_ = loader.load(objPath);
-
-        // Determine scale: for discovered cars under assets/cars/*, auto-scale to target length; otherwise legacy 0.01
-        const bool isDiscovered = (spec.modelPath.find("assets/cars/") != std::string::npos);
-        float uniformScale = 0.01f; // legacy default
-        if (isDiscovered) {
-            // Compute unscaled bounding box
-            auto prevScale = carMesh_->scale;
-            carMesh_->scale.set(1, 1, 1);
-            threepp::Box3 box;
-            box.setFromObject(*carMesh_);
-            threepp::Vector3 size;
-            box.getSize(size);
-            float maxDim = std::max({size.x, size.y, size.z});
-            if (maxDim <= 0.00001f || !std::isfinite(maxDim)) {
-                // Fallback to legacy if invalid
-                uniformScale = 0.01f;
-            } else {
-                // Aim for ~4.5m overall size (length or max dim)
-                const float target = 4.5f;
-                uniformScale = target / maxDim;
-            }
-            carMesh_->scale.copy(prevScale);
-        }
-
-        // Apply final scale with per-car multiplier
-        carMesh_->scale.set(uniformScale, uniformScale, uniformScale);
-        carMesh_->scale.multiplyScalar(spec.scale);
-        carMesh_->position.y = 0.3f;
-
-        int overridden = 0;
-        carMesh_->traverse([&](threepp::Object3D& obj) {
-            if (auto mesh = dynamic_cast<threepp::Mesh*>(&obj)) {
-                if (mesh->geometry()->getAttribute("normal") == nullptr) {
-                    mesh->geometry()->computeVertexNormals();
-                }
-                // Preserve OBJ/MTL materials; only assign a basic one if missing
-                if (!mesh->material()) {
-                    auto mat = threepp::MeshPhongMaterial::create();
-                    mat->color = spec.color;
-                    mat->specular = threepp::Color::white;
-                    mat->shininess = 120;
-                    mesh->material() = mat;
-                    overridden++;
-                }
-                mesh->castShadow = true; mesh->receiveShadow = true;
-            }
-        });
-        if (overridden > 0) {
-            std::cout << "[Car] Applied default material to " << overridden << " submesh(es) due to missing MTL/material." << std::endl;
-        }
-        scene_->add(carMesh_);
-        std::cout << "[Car] OBJ loaded and added to scene." << std::endl;
-    } catch (const std::exception& e) {
-        std::cout << "[Car] OBJ load failed: " << e.what() << ", using fallback box." << std::endl;
-        // Fallback simple car geometry
-        auto carMat = MeshPhongMaterial::create(); carMat->color = spec.color; carMat->shininess = 80;
-        auto carGeo = BoxGeometry::create(1.5, 0.6, 2.8);
-        auto fallbackMesh = Mesh::create(carGeo, carMat);
-        fallbackMesh->position.y = 0.3f;
-        carMesh_ = std::make_shared<Group>(); carMesh_->add(fallbackMesh);
-        carMesh_->scale.set(spec.scale, spec.scale, spec.scale);
-        scene_->add(carMesh_);
-    }
+    lastCarPos_.copy(carMesh_ ? carMesh_->position : Vector3(0,0,0));
 }
 
 void App::run() {
@@ -230,28 +170,42 @@ void App::run() {
             return;
         }
 
-        // Playing: Integrate car physics from input
-        // Save previous position for collision rollback
-        prevX_ = car_.x; prevZ_ = car_.z;
-        car_.update(input_, dt);
-        carMesh_->position.set(car_.x, 0.3f, car_.z);
-        carMesh_->rotation.y = car_.yaw;
+        // Playing: simulate physics-driven car
+        if (physics_) {
+            // Throttle heavy obstacle reindexing to every 10th frame
+            if ((++indexFrameCounter_ % 10) == 0) physics_->updateIndex();
+            physics_->applyInput(input_, dt);
+            physics_->step(dt);
+        }
 
         // Update camera controller after motion
         if (cameraController_) cameraController_->update(dt);
 
         // Stream terrain around the car's current position each frame
-        if (streamer_) streamer_->update(carMesh_->position);
+        if (streamer_ && carMesh_) streamer_->update(carMesh_->position);
 
-        // Refresh collision index and test simple sphere collision against obstacles
-        if (collision_) {
-            collision_->updateIndex();
-            const Vector3 carCenter = carMesh_->position;
-            if (collision_->testSphereCollision(carCenter, carColliderRadius_)) {
-                // Collision: rollback position and halt
-                car_.x = prevX_; car_.z = prevZ_; car_.speed = 0.f;
-                carMesh_->position.set(car_.x, 0.3f, car_.z);
+        // Wheel spin animation based on car displacement along ground
+        if (carMesh_ && !wheels_.empty()) {
+            Vector3 cur = carMesh_->position;
+            Vector3 delta = cur.clone().sub(lastCarPos_);
+            float planarDist = std::sqrt(delta.x * delta.x + delta.z * delta.z);
+            float yaw = carMesh_->rotation.y;
+            Vector3 fwd(std::sin(yaw), 0, std::cos(yaw));
+            float proj = delta.dot(fwd);
+            float sign = (proj >= 0.0f) ? 1.0f : -1.0f;
+            if (planarDist > 1e-6f) {
+                for (auto& w : wheels_) {
+                    if (!w.pivot || w.radius <= 1e-4f) continue;
+                    float dTheta = sign * (planarDist / w.radius) * wheelSpinScale_;
+                    // Clamp to avoid extreme rotation in a single frame (e.g., hitches)
+                    const float maxStep = 2.0f * math::PI;
+                    if (dTheta > maxStep) dTheta = maxStep; else if (dTheta < -maxStep) dTheta = -maxStep;
+                    w.rot += dTheta;
+                    // Incrementally rotate around the wheel's local spin axis to avoid orbiting
+                    w.pivot->rotateOnAxis(w.axisWorld, -dTheta);
+                }
             }
+            lastCarPos_.copy(cur);
         }
 
         if (sky_) sky_->update(camera_);

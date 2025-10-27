@@ -8,7 +8,7 @@
 // Thin adapter between keyboard input (threepp::KeyListener) and the App.
 // Exposes simple callbacks the App can bind to control systems (car, reset, etc.).
 // W/A/S/D drive booleans on press/release; R triggers a one-shot reset.
-// Q: hold to look back; C: toggle camera perspective (or confirm in selection)
+// Q: cycle camera mode (TP back/front/FP); C: confirm in selection
 class InputHandler : public threepp::KeyListener {
 public:
     // Driving callbacks
@@ -19,8 +19,7 @@ public:
     std::function<void()> onReset;        // one-shot on press (R)
 
     // Camera controls
-    std::function<void(bool)> onLookBack;     // hold on press/release (Q)
-    std::function<void()> onToggleCamera;     // one-shot on press (C)
+    std::function<void()> onCycleCamera;      // one-shot on press (Q) - cycle modes like Minecraft
 
     // Selection controls (used when App is in selection mode)
     std::function<void()> onSelectPrev;   // one-shot (A)

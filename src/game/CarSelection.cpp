@@ -65,7 +65,12 @@ void CarSelection::update(float dt) {
 }
 
 const CarSpec& CarSelection::currentSpec() const {
-    return specs_.at(index_);
+    // Provide a safe fallback if catalog is empty or index is invalid
+    static const CarSpec kFallback{};
+    if (specs_.empty()) return kFallback;
+    int idx = index_;
+    if (idx < 0 || idx >= static_cast<int>(specs_.size())) idx = 0;
+    return specs_[static_cast<size_t>(idx)];
 }
 
 void CarSelection::rebuild() {
@@ -102,45 +107,76 @@ std::shared_ptr<threepp::Object3D> CarSelection::buildPreview(const CarSpec& spe
 #ifndef PROJECT_SOURCE_DIR
 #define PROJECT_SOURCE_DIR ""
 #endif
-    const std::string objPath = std::string(PROJECT_SOURCE_DIR) + "/" + spec.modelPath;
+    const auto makeAbs = [](const std::string& rel) {
+        return std::string(PROJECT_SOURCE_DIR) + "/" + rel;
+    };
+    const std::string bodyPath = makeAbs(spec.modelPath);
+    const bool hasBody = !spec.modelPath.empty() && std::filesystem::exists(bodyPath);
+
+    std::string legacyWheelsPath;
+    bool hasLegacy = false;
+    if (!spec.wheelsModelPath.empty()) {
+        legacyWheelsPath = makeAbs(spec.wheelsModelPath);
+        hasLegacy = std::filesystem::exists(legacyWheelsPath);
+    }
+    std::string frontPath; bool hasFront = false;
+    if (!spec.frontWheelsModelPath.empty()) {
+        frontPath = makeAbs(spec.frontWheelsModelPath);
+        hasFront = std::filesystem::exists(frontPath);
+    }
+    std::string rearPath; bool hasRear = false;
+    if (!spec.rearWheelsModelPath.empty()) {
+        rearPath = makeAbs(spec.rearWheelsModelPath);
+        hasRear = std::filesystem::exists(rearPath);
+    }
 
     // Try to load the real model for preview; if missing, use a box
     try {
-        if (!std::filesystem::exists(objPath)) throw std::runtime_error("obj not found");
+        if (!hasBody && !hasLegacy && !hasFront && !hasRear) throw std::runtime_error("obj not found");
 
         threepp::OBJLoader loader;
-        auto group = loader.load(objPath);
+        auto combined = Group::create();
 
-        // If the loaded group contains no meshes, fall back to a simple box
+        if (hasBody) combined->add(loader.load(bodyPath));
+        if (hasLegacy) combined->add(loader.load(legacyWheelsPath));
+        if (hasFront) combined->add(loader.load(frontPath));
+        if (hasRear) combined->add(loader.load(rearPath));
+
         int meshCount = 0;
-        group->traverse([&](threepp::Object3D& obj) {
+        combined->traverse([&](threepp::Object3D& obj) {
             if (dynamic_cast<threepp::Mesh*>(&obj)) meshCount++;
         });
         if (meshCount == 0) throw std::runtime_error("obj has no meshes");
 
-        // Autoscale by bounding box to a reasonable target length regardless of path
         float uniformScale = 0.01f;
         {
-            auto prevScale = group->scale;
-            group->scale.set(1, 1, 1);
-            threepp::Box3 box; box.setFromObject(*group);
+            auto prevScale = combined->scale;
+            combined->scale.set(1, 1, 1);
+            threepp::Box3 box; box.setFromObject(*combined);
             threepp::Vector3 size; box.getSize(size);
-            float maxDim = std::max({size.x, size.y, size.z});
-            if (maxDim > 0.00001f && std::isfinite(maxDim)) {
-                const float target = 4.5f; // ~car length
-                uniformScale = target / maxDim;
+            const float planarMax = std::max(size.x, size.z);
+            if (planarMax > 0.00001f && std::isfinite(planarMax)) {
+                const float target = 4.5f;
+                uniformScale = target / planarMax;
             }
-            group->scale.copy(prevScale);
+            combined->scale.copy(prevScale);
         }
 
-        group->scale.set(uniformScale, uniformScale, uniformScale);
-        group->scale.multiplyScalar(spec.scale * kPreviewScale);
-        group->traverse([&](threepp::Object3D& obj) {
+        combined->scale.set(uniformScale, uniformScale, uniformScale);
+        combined->scale.multiplyScalar(spec.scale * kPreviewScale);
+
+        threepp::Box3 postBox; postBox.setFromObject(*combined);
+        threepp::Vector3 min, center; postBox.getCenter(center); min.copy(postBox.min());
+
+        auto pivot = Group::create();
+        pivot->add(combined);
+        combined->position.set(-center.x, -min.y, -center.z);
+
+        combined->traverse([&](threepp::Object3D& obj) {
             if (auto mesh = dynamic_cast<threepp::Mesh*>(&obj)) {
                 if (mesh->geometry()->getAttribute("normal") == nullptr) {
                     mesh->geometry()->computeVertexNormals();
                 }
-                // Preserve OBJ/MTL materials; only assign a basic one if missing
                 if (!mesh->material()) {
                     auto mat = threepp::MeshPhongMaterial::create();
                     mat->color = spec.color;
@@ -150,7 +186,7 @@ std::shared_ptr<threepp::Object3D> CarSelection::buildPreview(const CarSpec& spe
                 mesh->castShadow = true; mesh->receiveShadow = true;
             }
         });
-        return group;
+        return pivot;
     } catch (...) {
         auto mat = MeshPhongMaterial::create();
         mat->color = spec.color;
@@ -159,9 +195,12 @@ std::shared_ptr<threepp::Object3D> CarSelection::buildPreview(const CarSpec& spe
         auto mesh = Mesh::create(geo, mat);
         mesh->castShadow = true;
         mesh->receiveShadow = true;
-        auto g = Group::create();
-        g->add(mesh);
-        g->scale.multiplyScalar(spec.scale * kPreviewScale);
-        return g;
+        auto pivot = Group::create();
+        pivot->add(mesh);
+        threepp::Box3 box; box.setFromObject(*pivot);
+        threepp::Vector3 min, center; box.getCenter(center); min.copy(box.min());
+        mesh->position.set(-center.x, -min.y, -center.z);
+        pivot->scale.multiplyScalar(spec.scale * kPreviewScale);
+        return pivot;
     }
 }

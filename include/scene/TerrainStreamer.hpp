@@ -1,4 +1,5 @@
 #pragma once
+
 #include <threepp/threepp.hpp>
 #include <memory>
 #include <unordered_map>
@@ -72,6 +73,8 @@ private:
     std::shared_ptr<threepp::MeshPhongMaterial> trunkMat_;
     std::shared_ptr<threepp::MeshPhongMaterial> leafMat_;
     std::vector<std::shared_ptr<threepp::MeshPhongMaterial>> buildingMats_;
+    std::shared_ptr<threepp::MeshPhongMaterial> sidewalkMat_; // used as curb top
+    std::shared_ptr<threepp::MeshPhongMaterial> curbSideMat_; // vertical curb face
 
     // Ensure shared resources are created.
     void initSharedResources();

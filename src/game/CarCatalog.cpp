@@ -5,7 +5,6 @@
 #include <string>
 #include <cctype>
 #include <fstream>
-#include <sstream>
 
 namespace CarCatalog {
 
@@ -50,17 +49,32 @@ void discoverCars(std::vector<CarSpec>& out) {
 
     for (const auto& entry : std::filesystem::directory_iterator(carsDir)) {
         if (!entry.is_directory()) continue;
-        const auto dirPath = entry.path();
+        const auto& dirPath = entry.path();
         const auto dirName = dirPath.filename().string();
 
-        // Find first .obj in this folder
-        std::filesystem::path objPath;
+        // Find .obj files in this folder; try to distinguish body vs front/rear wheels
+        std::filesystem::path bodyObj; std::filesystem::path frontObj; std::filesystem::path rearObj; std::filesystem::path legacyWheelsObj; std::filesystem::path firstObj;
         for (const auto& sub : std::filesystem::directory_iterator(dirPath)) {
             if (!sub.is_regular_file()) continue;
             const auto ext = sub.path().extension().string();
-            if (ext == ".obj" || ext == ".OBJ") { objPath = sub.path(); break; }
+            if (ext == ".obj" || ext == ".OBJ") {
+                if (firstObj.empty()) firstObj = sub.path();
+                std::string fname = sub.path().filename().string();
+                std::string lower = fname;
+                std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c){ return static_cast<char>(std::tolower(c)); });
+                if (lower.find("front") != std::string::npos && lower.find("wheel") != std::string::npos) {
+                    if (frontObj.empty()) frontObj = sub.path();
+                } else if (lower.find("rear") != std::string::npos && lower.find("wheel") != std::string::npos) {
+                    if (rearObj.empty()) rearObj = sub.path();
+                } else if (lower.find("wheel") != std::string::npos) {
+                    if (legacyWheelsObj.empty()) legacyWheelsObj = sub.path();
+                } else if (lower.find("body") != std::string::npos || lower.find("chassis") != std::string::npos) {
+                    if (bodyObj.empty()) bodyObj = sub.path();
+                }
+            }
         }
-        if (objPath.empty()) continue; // skip folders without obj
+        if (bodyObj.empty() && !firstObj.empty()) bodyObj = firstObj;
+        if (bodyObj.empty()) continue; // skip folders without obj
 
         CarSpec s;
         s.name = prettifyName(dirName);
@@ -79,9 +93,13 @@ void discoverCars(std::vector<CarSpec>& out) {
             std::ifstream in(scaleTxt); float val{}; if (in >> val && val > 0.f && val < 1000.f) { s.scale = val; }
         }
 
-        // store as project-relative forward-slashed path
-        std::string rel = std::filesystem::relative(objPath, root).generic_string();
-        s.modelPath = rel;
+        // store as project-relative forward-slashed path(s)
+        s.modelPath = std::filesystem::relative(bodyObj, root).generic_string();
+        if (!frontObj.empty()) s.frontWheelsModelPath = std::filesystem::relative(frontObj, root).generic_string();
+        if (!rearObj.empty()) s.rearWheelsModelPath = std::filesystem::relative(rearObj, root).generic_string();
+        if (s.frontWheelsModelPath.empty() && s.rearWheelsModelPath.empty() && !legacyWheelsObj.empty()) {
+            s.wheelsModelPath = std::filesystem::relative(legacyWheelsObj, root).generic_string();
+        }
         out.push_back(std::move(s));
     }
 }
@@ -96,21 +114,21 @@ const std::vector<CarSpec>& all() {
             CarSpec s;
             s.name = "Aventador R";
             s.color = threepp::Color(0.85f, 0.1f, 0.1f);
-            s.scale = 1.225f; s.modelPath = "assets/lambo.obj";
+            s.scale = 1.225f; s.modelPath = "assets/cars/aventador/lambobody.obj"; s.frontWheelsModelPath = "assets/cars/aventador/lambofrontwh.obj"; s.rearWheelsModelPath = "assets/cars/aventador/lamborearwh.obj"; s.wheelsModelPath.clear();
             v.push_back(s);
         }
         {
             CarSpec s;
             s.name = "Aventador G";
             s.color = threepp::Color(0.15f, 0.8f, 0.2f);
-            s.scale = 1.225f; s.modelPath = "assets/lambo.obj";
+            s.scale = 1.225f; s.modelPath = "assets/cars/aventador/lambobody.obj"; s.frontWheelsModelPath = "assets/cars/aventador/lambofrontwh.obj"; s.rearWheelsModelPath = "assets/cars/aventador/lamborearwh.obj"; s.wheelsModelPath.clear();
             v.push_back(s);
         }
         {
             CarSpec s;
             s.name = "Aventador B";
             s.color = threepp::Color(0.1f, 0.35f, 0.9f);
-            s.scale = 1.225f; s.modelPath = "assets/lambo.obj";
+            s.scale = 1.225f; s.modelPath = "assets/cars/aventador/lambobody.obj"; s.frontWheelsModelPath = "assets/cars/aventador/lambofrontwh.obj"; s.rearWheelsModelPath = "assets/cars/aventador/lamborearwh.obj"; s.wheelsModelPath.clear();
             v.push_back(s);
         }
 
