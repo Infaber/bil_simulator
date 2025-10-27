@@ -4,25 +4,30 @@
 #include <memory>
 #include <utility> // for std::move
 #include <cmath>   // for std::sin, std::cos
+ #include <algorithm> // for std::clamp
 
 // CameraController
 // ----------------
-// Simple follow camera that trails behind a moving target (e.g., the car).
-// - Positions the camera at a fixed distance behind the target based on its yaw
-// - Smoothly lerps toward the desired position using a follow speed
-// - Always looks at the target's current position
-// - Extra: hold-to-look-back (places camera in front of the car, looking back)
-// - Extra: toggle alternate perspective (changes FOV, distance and height)
+// Follow camera with multiple perspectives cycled on Q:
+// - Third-person back (default)
+// - Third-person front (front-facing, looking back at the car)
+// - First-person (driver-ish view looking forward)
+// Behavior: snap along forward/back to avoid accel/brake drift; smooth lateral/vertical for pleasant turns.
 class CameraController {
 public:
+    // Mode selection
+    enum class CameraMode { ThirdPersonBack, ThirdPersonFront, FirstPerson };
+
     // Public state kept simple and explicit for quick tuning
     std::shared_ptr<threepp::PerspectiveCamera> camera_; // camera to control
-    std::shared_ptr<threepp::Object3D> target_;           // object to follow (reads position.yaw)
+    std::shared_ptr<threepp::Object3D> target_;           // object to follow (reads position/yaw)
+
+    // Base follow parameters (used as defaults for third-person back)
     float distance_;  // trailing distance behind the target
     float height_;    // vertical offset above the target
     float speed_;     // interpolation speed toward the target position
 
-    // Alternate perspective params (toggled with togglePerspective)
+    // Alternate perspective params (legacy toggle; kept for compatibility)
     float altDistance_ = 10.f;
     float altHeight_ = 4.f;
     float defaultFov_ = 60.f;
@@ -35,52 +40,134 @@ public:
                      float height = 5.f,
                      float followSpeed = 3.f)
         : camera_(std::move(camera)), target_(std::move(target)),
-          distance_(distance), height_(height), speed_(followSpeed) {}
+          distance_(distance), height_(height), speed_(followSpeed),
+          thirdDistance_(distance), thirdHeight_(height) {}
 
     // Swap target at runtime (e.g., when respawning a car)
     void setTarget(std::shared_ptr<threepp::Object3D> target) { target_ = std::move(target); }
 
-    // Advance camera toward its desired trailing position.
+    // Advance camera toward its desired position based on active mode.
     // dt: seconds since last update. Uses target_->rotation.y as yaw.
     void update(float dt) const {
         if (!camera_ || !target_) return;
 
-        // Use target yaw (rotation.y) to position camera behind it
-        const float yaw = target_->rotation.y;
+        const float yaw = target_->rotation.y; // assumed radians
+        const float s = std::sin(yaw);
+        const float c = std::cos(yaw);
+        const threepp::Vector3 forward(s, 0.f, c);            // vehicle forward (normalized)
+        const threepp::Vector3 right(c, 0.f, -s);             // vehicle right in XZ plane
+        const threepp::Vector3 up(0.f, 1.f, 0.f);             // world up
 
-        // Choose active perspective parameters
-        const float dist = useAlt_ ? altDistance_ : distance_;
-        const float h = useAlt_ ? altHeight_ : height_;
+        threepp::Vector3 desired; // target camera position per mode
+        bool useAxisSmoothing = true;
 
-        // lookBack_ flips the camera to the front of the car (Mario Kart style)
-        const float dirSign = lookBack_ ? 1.f : -1.f;
+        switch (mode_) {
+            case CameraMode::ThirdPersonBack: {
+                desired = target_->position + threepp::Vector3(0.f, thirdHeight_, 0.f) + threepp::Vector3(forward.x * -thirdDistance_, 0.f, forward.z * -thirdDistance_);
+                break;
+            }
+            case CameraMode::ThirdPersonFront: {
+                desired = target_->position + threepp::Vector3(0.f, frontHeight_, 0.f) + threepp::Vector3(forward.x * frontDistance_, 0.f, forward.z * frontDistance_);
+                break;
+            }
+            case CameraMode::FirstPerson: {
+                desired = target_->position + threepp::Vector3(0.f, fpHeight_, 0.f) + threepp::Vector3(forward.x * fpForward_, 0.f, forward.z * fpForward_);
+                useAxisSmoothing = false; // lock FP for stability
+                break;
+            }
+        }
 
-        const threepp::Vector3 desired = target_->position +
-                threepp::Vector3(std::sin(yaw) * dirSign * dist, h, std::cos(yaw) * dirSign * dist);
+        if (useAxisSmoothing) {
+            // Decompose motion into vehicle-local axes; snap forward/back, smooth side/up.
+            const threepp::Vector3 curr = camera_->position;
+            const threepp::Vector3 delta = desired - curr;
 
-        // Smoothly lerp to avoid abrupt camera movement
-        camera_->position.lerp(desired, speed_ * dt);
-        camera_->lookAt(target_->position);
+            const float dFwd = delta.dot(forward);
+            const float dLat = delta.dot(right);
+            const float dUp = delta.dot(up);
+
+            const float alpha = std::clamp(speed_ * dt, 0.f, 1.f);
+
+            const threepp::Vector3 step =
+                    threepp::Vector3(forward.x * dFwd, 0.f, forward.z * dFwd) +
+                    threepp::Vector3(right.x * (dLat * alpha), 0.f, right.z * (dLat * alpha)) +
+                    threepp::Vector3(0.f, dUp * alpha, 0.f);
+
+            const threepp::Vector3 next = curr + step;
+            camera_->position.set(next.x, next.y, next.z);
+            camera_->lookAt(target_->position);
+        } else {
+            // First-person: place and aim forward
+            camera_->position.set(desired.x, desired.y, desired.z);
+            const threepp::Vector3 lookPoint = desired + threepp::Vector3(forward.x * 10.f, 0.f, forward.z * 10.f);
+            camera_->lookAt(lookPoint);
+        }
     }
 
     // Quick live tuning of follow parameters
     void setParams(float distance, float height, float speed) {
         distance_ = distance; height_ = height; speed_ = speed;
+        thirdDistance_ = distance; thirdHeight_ = height; // keep third-person back in sync
     }
 
-    // Hold-to-look-back (places camera in front of vehicle, still looks at target)
-    void setLookBack(bool enable) { lookBack_ = enable; }
-
-    // Toggle alternate perspective: adjusts FOV and follower offsets
-    void togglePerspective() {
-        useAlt_ = !useAlt_;
-        if (camera_) {
-            camera_->fov = useAlt_ ? altFov_ : defaultFov_;
-            camera_->updateProjectionMatrix();
+    // Cycle camera mode: third-back -> third-front -> first-person -> ...
+    void cycleMode() {
+        if (mode_ == CameraMode::ThirdPersonBack) {
+            setMode(CameraMode::ThirdPersonFront);
+        } else if (mode_ == CameraMode::ThirdPersonFront) {
+            setMode(CameraMode::FirstPerson);
+        } else { // FirstPerson
+            setMode(CameraMode::ThirdPersonBack);
         }
     }
 
+    // Explicitly set mode and apply FOV/profile immediately
+    void setMode(CameraMode m) {
+        mode_ = m;
+        if (!camera_) return;
+        switch (mode_) {
+            case CameraMode::ThirdPersonBack:
+                camera_->fov = thirdFov_;
+                break;
+            case CameraMode::ThirdPersonFront:
+                camera_->fov = frontFov_;
+                break;
+            case CameraMode::FirstPerson:
+                camera_->fov = fpFov_;
+                break;
+        }
+        camera_->updateProjectionMatrix();
+    }
+
+    // Backward-compatible toggle: switches between default and alt third-person back profile
+    void togglePerspective() {
+        useAlt_ = !useAlt_;
+        if (useAlt_) {
+            thirdDistance_ = altDistance_;
+            thirdHeight_ = altHeight_;
+            thirdFov_ = altFov_;
+        } else {
+            thirdDistance_ = distance_;
+            thirdHeight_ = height_;
+            thirdFov_ = defaultFov_;
+        }
+        setMode(mode_); // re-apply FOV for current mode
+    }
+
+    // Mode parameters (public for quick tuning if desired)
+    float thirdDistance_ = 9.f;
+    float thirdHeight_ = 4.5f;
+    float thirdFov_ = 60.f;
+
+    float frontDistance_ = 7.f;
+    float frontHeight_ = 4.2f;
+    float frontFov_ = 60.f;
+
+    float fpHeight_ = 1.2f;
+    float fpForward_ = 0.25f;
+    float fpFov_ = 80.f;
+
 private:
-    bool lookBack_{false};
     bool useAlt_{false};
+    mutable CameraMode mode_{CameraMode::ThirdPersonBack};
 };

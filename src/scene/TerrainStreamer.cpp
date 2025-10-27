@@ -248,17 +248,16 @@ std::shared_ptr<Group> TerrainStreamer::buildChunk(int idx) {
     auto frand = [&](float a, float b) { return std::uniform_real_distribution<float>(a, b)(rng); };
     auto irand = [&](int a, int b) { return std::uniform_int_distribution<int>(a, b)(rng); };
 
-    // Ground tile: one plane per chunk so they can be culled/removed independently
+    // Ground tile
     {
         auto ground = Mesh::create(PlaneGeometry::create(S, chunkLength_), groundMat_);
-        ground->rotation.x = -math::PI / 2;            // lay flat
-        ground->position.z = z0 + chunkLength_ * 0.5f; // center tile in the chunk
+        ground->rotation.x = -math::PI / 2;
+        ground->position.z = z0 + chunkLength_ * 0.5f;
         ground->receiveShadow = true;
         grp->add(ground);
     }
 
-    // Road: sample centerline with sine-based x offset to create a smooth curve,
-    // then build a ribbon mesh using the helper above.
+    // Road ribbon
     std::vector<Vector3> centers;
     int numSeg = static_cast<int>(std::ceil((z1 - z0) / cfg_.roadSegment));
     for (int i = 0; i <= numSeg; ++i) {
@@ -271,64 +270,65 @@ std::shared_ptr<Group> TerrainStreamer::buildChunk(int idx) {
     auto road = makeRoadRibbon(centers, cfg_.roadWidth, roadMat_);
     if (road) grp->add(road);
 
-    // Buildings: simple colored boxes placed on either side of the road.
+    // Buildings
     if (cfg_.addBuildings) {
-        int count = irand(cfg_.minBuildingsPerCell, cfg_.maxBuildingsPerCell) * 4; // small multiplier for density
+        int count = irand(cfg_.minBuildingsPerCell, cfg_.maxBuildingsPerCell) * 4;
         for (int i = 0; i < count; ++i) {
-            float w = frand(8.f, 16.f);
-            float d = frand(8.f, 16.f);
-            float h = frand(10.f, 30.f);
-            float side = (i % 2 == 0) ? 1.f : -1.f; // alternate sides of the road
+            float side = (i % 2 == 0) ? 1.f : -1.f;
             float xOffset = side * (cfg_.roadWidth * 0.5f + frand(10.f, 40.f));
             float zPos = frand(z0 + 4.f, z1 - 4.f);
             float xRoad = cfg_.curveAmp * std::sin(cfg_.curveFreq * zPos);
+            float xPos = std::clamp(xRoad + xOffset, -halfS + 2.f, halfS - 2.f);
 
+            // Simple box building
+            float w = frand(8.f, 16.f);
+            float d = frand(8.f, 16.f);
+            float h = frand(10.f, 30.f);
             auto& mat = buildingMats_[static_cast<size_t>(i) % buildingMats_.size()];
             auto mesh = Mesh::create(boxGeom_, mat);
             mesh->name = "OBST_BUILDING";
             mesh->scale.set(w, h, d);
-            // Clamp to stay within ground width
-            float xPos = std::clamp(xRoad + xOffset, -halfS + w * 0.5f, halfS - w * 0.5f);
             mesh->position.set(xPos, h * 0.5f, zPos);
-            mesh->castShadow = true;
-            mesh->receiveShadow = true;
+            mesh->castShadow = true; mesh->receiveShadow = true;
             grp->add(mesh);
         }
     }
 
-    // Trees: simple trunk + crown primitives placed with a small road clearance.
+    // Trees
     if (cfg_.addTrees && cfg_.groundSize > 1.f) {
-        // Derive trees-per-chunk from desired overall density (treeCount over SxS area)
-        float density = static_cast<float>(cfg_.treeCount) / (cfg_.groundSize * cfg_.groundSize); // trees per unit^2
+        float density = static_cast<float>(cfg_.treeCount) / (cfg_.groundSize * cfg_.groundSize);
         int treesPerChunk = std::max(4, static_cast<int>(std::round(density * (S * chunkLength_))));
-        float clearance = cfg_.roadWidth * 0.5f + 8.f; // keep some distance from road
-        int tries = 0;
-        int placed = 0;
-        const int maxTries = treesPerChunk * 8; // limit sampling work a bit
+        // Cap per-chunk trees to keep draw calls and overdraw reasonable
+        treesPerChunk = std::min(treesPerChunk, 12);
+        float clearance = cfg_.roadWidth * 0.5f + 8.f;
+        int tries = 0, placed = 0;
+        const int maxTries = treesPerChunk * 8;
         while (placed < treesPerChunk && tries < maxTries) {
             ++tries;
             float x = frand(-halfS, halfS);
             float z = frand(z0, z1);
             float xRoad = cfg_.curveAmp * std::sin(cfg_.curveFreq * z);
-            if (std::abs(x - xRoad) < clearance) continue; // too close to road
+            if (std::abs(x - xRoad) < clearance) continue;
 
+            // Fallback primitive trunk + crown
             float totalH = frand(4.f, 8.f);
             float trunkH = totalH * 0.6f;
             float trunkR = totalH * 0.06f;
             float crownR = frand(2.f, 4.f);
 
             auto trunk = Mesh::create(cylinderGeom_, trunkMat_);
-            trunk->name = "OBST_TREE_TRUNK";
+            trunk->name = "OBST_TREE";
             trunk->scale.set(trunkR, trunkH, trunkR);
             trunk->position.set(x, trunkH * 0.5f, z);
             trunk->receiveShadow = true;
             grp->add(trunk);
 
             auto crown = Mesh::create(sphereGeom_, leafMat_);
-            crown->name = "OBST_TREE_CROWN";
+            crown->name = "OBST_TREE";
             crown->scale.set(crownR, crownR, crownR);
             crown->position.set(x, trunkH + crownR * 0.9f, z);
-            crown->castShadow = true;
+            crown->castShadow = false; // leaves cause heavy alpha-tested shadows
+            crown->receiveShadow = false;
             grp->add(crown);
 
             ++placed;

@@ -18,11 +18,12 @@ void InputHandler::onKeyPressed(KeyEvent event) {
             if (onRight) onRight(true);
             if (onSelectNext) onSelectNext();
             break;
-        case Key::Q: if (onLookBack) onLookBack(true); break; // hold
+        case Key::Q: // cycle camera mode
+            if (onCycleCamera) onCycleCamera();
+            break;
         case Key::C:
-            if (onToggleCamera) onToggleCamera();
             if (onSelectConfirm) onSelectConfirm();
-            break; // toggle/confirm
+            break; // confirm selection
         case Key::R: if (onReset) onReset(); break;
         default: break;
     }
@@ -34,7 +35,6 @@ void InputHandler::onKeyReleased(KeyEvent event) {
         case Key::S: if (onBackward) onBackward(false); break;
         case Key::A: if (onLeft) onLeft(false); break;
         case Key::D: if (onRight) onRight(false); break;
-        case Key::Q: if (onLookBack) onLookBack(false); break; // release
         default: break;
     }
 }

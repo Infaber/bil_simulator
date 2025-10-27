@@ -32,11 +32,10 @@ App::App()
     inputHandler_->onBackward = [this](bool v) { if (state_ == AppState::Playing) input_.backward = v; };
     inputHandler_->onLeft     = [this](bool v) { if (state_ == AppState::Playing) input_.left     = v; };
     inputHandler_->onRight    = [this](bool v) { if (state_ == AppState::Playing) input_.right    = v; };
-    inputHandler_->onReset    = [this]()      { if (state_ == AppState::Playing) car_.reset();        };
+    inputHandler_->onReset    = [this]()      { if (state_ == AppState::Playing && physics_) physics_->resetCar(); };
 
-    // Camera controls (guarded by state)
-    inputHandler_->onLookBack = [this](bool v) { if (state_ == AppState::Playing && cameraController_) cameraController_->setLookBack(v); };
-    inputHandler_->onToggleCamera = [this]() { if (state_ == AppState::Playing && cameraController_) cameraController_->togglePerspective(); };
+    // Camera control: single-button cycling on Q
+    inputHandler_->onCycleCamera = [this]() { if (state_ == AppState::Playing && cameraController_) cameraController_->cycleMode(); };
 
     // Selection controls (cycle cars)
     inputHandler_->onSelectPrev = [this]() { if (state_ == AppState::Selecting && selection_) selection_->prev(); };
@@ -75,8 +74,8 @@ void App::setupScene() {
     // Initialize streaming world: dynamically generates chunks around the car
     streamer_ = std::make_unique<TerrainStreamer>(*scene_, envCfg_);
 
-    // Initialize collision system (BVH-based) operating on scene obstacles
-    collision_ = std::make_unique<CollisionSystem>(scene_);
+    // Initialize Bullet physics world operating on scene obstacles and car
+    physics_ = std::make_unique<PhysicsWorld>(scene_);
 
     // Lights
     auto lights = createLights();
@@ -119,6 +118,12 @@ void App::confirmSelection() {
 
     createCarFromSpec(spec);
 
+    // Provide physics with the car visual and reset to origin
+    if (physics_) {
+        physics_->setCarMesh(carMesh_);
+        physics_->resetCar();
+    }
+
     // Camera follows car via CameraController (closer and a bit lower)
     camera_->position.set(0, 4.5f, 9.0f);
     camera_->lookAt(carMesh_->position);
@@ -128,9 +133,6 @@ void App::confirmSelection() {
 }
 
 void App::createCarFromSpec(const CarSpec& spec) {
-    // Reset car state; tuning comes from Car.hpp defaults
-    car_.reset();
-
     // Remove previous mesh if any
     if (carMesh_ && carMesh_->parent) {
         carMesh_->parent->remove(*carMesh_);
@@ -230,29 +232,18 @@ void App::run() {
             return;
         }
 
-        // Playing: Integrate car physics from input
-        // Save previous position for collision rollback
-        prevX_ = car_.x; prevZ_ = car_.z;
-        car_.update(input_, dt);
-        carMesh_->position.set(car_.x, 0.3f, car_.z);
-        carMesh_->rotation.y = car_.yaw;
+        // Playing: simulate physics-driven car
+        if (physics_) {
+            physics_->updateIndex();
+            physics_->applyInput(input_, dt);
+            physics_->step(dt);
+        }
 
         // Update camera controller after motion
         if (cameraController_) cameraController_->update(dt);
 
         // Stream terrain around the car's current position each frame
-        if (streamer_) streamer_->update(carMesh_->position);
-
-        // Refresh collision index and test simple sphere collision against obstacles
-        if (collision_) {
-            collision_->updateIndex();
-            const Vector3 carCenter = carMesh_->position;
-            if (collision_->testSphereCollision(carCenter, carColliderRadius_)) {
-                // Collision: rollback position and halt
-                car_.x = prevX_; car_.z = prevZ_; car_.speed = 0.f;
-                carMesh_->position.set(car_.x, 0.3f, car_.z);
-            }
-        }
+        if (streamer_ && carMesh_) streamer_->update(carMesh_->position);
 
         if (sky_) sky_->update(camera_);
         renderer_.render(*scene_, *camera_);

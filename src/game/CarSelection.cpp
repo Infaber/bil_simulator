@@ -65,7 +65,12 @@ void CarSelection::update(float dt) {
 }
 
 const CarSpec& CarSelection::currentSpec() const {
-    return specs_.at(index_);
+    // Provide a safe fallback if catalog is empty or index is invalid
+    static const CarSpec kFallback{};
+    if (specs_.empty()) return kFallback;
+    int idx = index_;
+    if (idx < 0 || idx >= static_cast<int>(specs_.size())) idx = 0;
+    return specs_[static_cast<size_t>(idx)];
 }
 
 void CarSelection::rebuild() {
@@ -109,38 +114,48 @@ std::shared_ptr<threepp::Object3D> CarSelection::buildPreview(const CarSpec& spe
         if (!std::filesystem::exists(objPath)) throw std::runtime_error("obj not found");
 
         threepp::OBJLoader loader;
-        auto group = loader.load(objPath);
+        auto model = loader.load(objPath);
 
         // If the loaded group contains no meshes, fall back to a simple box
         int meshCount = 0;
-        group->traverse([&](threepp::Object3D& obj) {
+        model->traverse([&](threepp::Object3D& obj) {
             if (dynamic_cast<threepp::Mesh*>(&obj)) meshCount++;
         });
         if (meshCount == 0) throw std::runtime_error("obj has no meshes");
 
-        // Autoscale by bounding box to a reasonable target length regardless of path
+        // Autoscale by planar (XZ) size to a consistent target length
         float uniformScale = 0.01f;
         {
-            auto prevScale = group->scale;
-            group->scale.set(1, 1, 1);
-            threepp::Box3 box; box.setFromObject(*group);
+            auto prevScale = model->scale;
+            model->scale.set(1, 1, 1);
+            threepp::Box3 box; box.setFromObject(*model);
             threepp::Vector3 size; box.getSize(size);
-            float maxDim = std::max({size.x, size.y, size.z});
-            if (maxDim > 0.00001f && std::isfinite(maxDim)) {
-                const float target = 4.5f; // ~car length
-                uniformScale = target / maxDim;
+            const float planarMax = std::max(size.x, size.z);
+            if (planarMax > 0.00001f && std::isfinite(planarMax)) {
+                const float target = 4.5f; // ~car length across XZ
+                uniformScale = target / planarMax;
             }
-            group->scale.copy(prevScale);
+            model->scale.copy(prevScale);
         }
 
-        group->scale.set(uniformScale, uniformScale, uniformScale);
-        group->scale.multiplyScalar(spec.scale * kPreviewScale);
-        group->traverse([&](threepp::Object3D& obj) {
+        model->scale.set(uniformScale, uniformScale, uniformScale);
+        model->scale.multiplyScalar(spec.scale * kPreviewScale);
+
+        // Build a pivot that centers the model in XZ and rests it on the ground (y=0)
+        threepp::Box3 postBox; postBox.setFromObject(*model);
+        threepp::Vector3 min, max, center; postBox.getCenter(center); min.copy(postBox.min()); max.copy(postBox.max());
+
+        auto pivot = Group::create();
+        pivot->add(model);
+        // Offset child so bottom sits at y=0 and centered in XZ
+        model->position.set(-center.x, -min.y, -center.z);
+
+        // Ensure meshes have normals/materials
+        model->traverse([&](threepp::Object3D& obj) {
             if (auto mesh = dynamic_cast<threepp::Mesh*>(&obj)) {
                 if (mesh->geometry()->getAttribute("normal") == nullptr) {
                     mesh->geometry()->computeVertexNormals();
                 }
-                // Preserve OBJ/MTL materials; only assign a basic one if missing
                 if (!mesh->material()) {
                     auto mat = threepp::MeshPhongMaterial::create();
                     mat->color = spec.color;
@@ -150,7 +165,7 @@ std::shared_ptr<threepp::Object3D> CarSelection::buildPreview(const CarSpec& spe
                 mesh->castShadow = true; mesh->receiveShadow = true;
             }
         });
-        return group;
+        return pivot;
     } catch (...) {
         auto mat = MeshPhongMaterial::create();
         mat->color = spec.color;
@@ -159,9 +174,13 @@ std::shared_ptr<threepp::Object3D> CarSelection::buildPreview(const CarSpec& spe
         auto mesh = Mesh::create(geo, mat);
         mesh->castShadow = true;
         mesh->receiveShadow = true;
-        auto g = Group::create();
-        g->add(mesh);
-        g->scale.multiplyScalar(spec.scale * kPreviewScale);
-        return g;
+        auto pivot = Group::create();
+        pivot->add(mesh);
+        // Center and ground the primitive
+        threepp::Box3 box; box.setFromObject(*pivot);
+        threepp::Vector3 min, center; box.getCenter(center); min.copy(box.min());
+        mesh->position.set(-center.x, -min.y, -center.z);
+        pivot->scale.multiplyScalar(spec.scale * kPreviewScale);
+        return pivot;
     }
 }

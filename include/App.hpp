@@ -4,7 +4,7 @@
 #include "threepp/threepp.hpp"
 #include "scene/Environment.hpp"
 #include <memory>
-#include "physics/CollisionSystem.hpp"
+#include "physics/PhysicsWorld.hpp"
 
 class InputHandler; // forward decl
 class CameraController; // forward decl
@@ -28,7 +28,7 @@ private:
     std::shared_ptr<threepp::PerspectiveCamera> camera_;
     std::shared_ptr<threepp::Group> carMesh_;
 
-    Car car_;
+
     CarInput input_;
 
     std::shared_ptr<InputHandler> inputHandler_;
@@ -36,15 +36,13 @@ private:
     std::unique_ptr<TerrainStreamer> streamer_; // streaming world
     std::unique_ptr<CarSelection> selection_;
     std::unique_ptr<Sky> sky_;
-    std::unique_ptr<CollisionSystem> collision_; // BVH-based collisions
+
+    // Bullet physics world driving the car and collisions
+    std::unique_ptr<PhysicsWorld> physics_;
 
     AppState state_{AppState::Selecting};
 
     EnvironmentConfig envCfg_{}; // base config for environment creation
-
-    // Simple collision parameters/state
-    float carColliderRadius_{1.2f};
-    float prevX_{0.f}, prevZ_{0.f};
 
     void setupScene();
 

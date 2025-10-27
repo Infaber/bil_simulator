@@ -11,6 +11,7 @@
 struct EnvironmentConfig {
     float groundSize = 400.f;      // width/height of square ground plane
     float roadWidth  = 14.f;       // road ribbon width
+    float sidewalkWidth = 2.5f;    // sidewalk width on each side of the road
 
     // Curved road shape parameters
     bool  curved          = true;  // enable curved road (always true in current impl)
