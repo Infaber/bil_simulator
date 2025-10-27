@@ -19,7 +19,7 @@ namespace {
     // Helper: Build a road mesh ribbon from a list of centerline points.
     // We compute a 2D left/right offset using the local tangent per point,
     // then tessellate the strip as a series of quads (two triangles).
-    std::shared_ptr<Mesh> makeRoadRibbon(const std::vector<Vector3>& centers, float width, const Color& asphalt) {
+    std::shared_ptr<Mesh> makeRoadRibbon(const std::vector<Vector3>& centers, float width, const std::shared_ptr<MeshPhongMaterial>& matShared) {
         if (centers.size() < 2) return nullptr;
         const float half = width * 0.5f;
         std::vector<float> positions, normals, uvs;
@@ -82,9 +82,11 @@ namespace {
         geom->setAttribute("normal", FloatBufferAttribute::create(normals, 3));
         geom->setAttribute("uv", FloatBufferAttribute::create(uvs, 2));
 
-        auto mat = MeshPhongMaterial::create();
-        mat->color = Color(0.16f, 0.16f, 0.16f);
-        mat->shininess = 10;
+        std::shared_ptr<MeshPhongMaterial> mat = matShared ? matShared : MeshPhongMaterial::create();
+        if (!matShared) {
+            mat->color = Color(0.16f, 0.16f, 0.16f);
+            mat->shininess = 10;
+        }
 
         auto mesh = Mesh::create(geom, mat);
         mesh->receiveShadow = true;
@@ -101,17 +103,69 @@ TerrainStreamer::TerrainStreamer(Scene& scene, EnvironmentConfig cfg)
 
     // Derive chunk length from desired road segment length for nice tessellation
     chunkLength_ = std::max(40.f, cfg_.roadSegment * 10.f);
+
+    initSharedResources();
 }
 
-// Dispose helper: release GPU buffers and materials for meshes in a subtree
+void TerrainStreamer::initSharedResources() {
+    // Shared geometries
+    boxGeom_ = BoxGeometry::create(1.f, 1.f, 1.f);
+    cylinderGeom_ = CylinderGeometry::create(0.7f, 1.f, 1.f, 8); // slight taper, unit height
+    sphereGeom_ = SphereGeometry::create(1.f, 12, 10);
+
+    // Shared materials
+    groundMat_ = MeshPhongMaterial::create();
+    groundMat_->color = Color(0.15f, 0.5f, 0.15f);
+
+    roadMat_ = MeshPhongMaterial::create();
+    roadMat_->color = Color(0.16f, 0.16f, 0.16f);
+    roadMat_->shininess = 10;
+
+    trunkMat_ = MeshPhongMaterial::create();
+    trunkMat_->color = Color(0.4f, 0.25f, 0.1f);
+
+    leafMat_ = MeshPhongMaterial::create();
+    leafMat_->color = Color(0.1f, 0.5f, 0.15f);
+
+    // Building materials palette
+    std::vector<Color> colors = {
+        Color(0.8f, 0.2f, 0.2f),
+        Color(0.2f, 0.6f, 0.9f),
+        Color(0.9f, 0.75f, 0.2f),
+        Color(0.6f, 0.6f, 0.6f)
+    };
+    buildingMats_.clear();
+    for (const auto& c : colors) {
+        auto m = MeshPhongMaterial::create();
+        m->color = c;
+        m->shininess = 20;
+        buildingMats_.push_back(m);
+    }
+}
+
+// Dispose helper: release GPU buffers and materials for meshes in a subtree (skip shared)
 void TerrainStreamer::disposeRecursive(Object3D& root) {
-    root.traverseType<Mesh>([](Mesh& m) {
-        if (auto g = m.geometry()) g->dispose();
-        if (auto mat = m.material()) mat->dispose();
+    auto isSharedGeom = [&](const std::shared_ptr<BufferGeometry>& g) {
+        return g && (g.get() == boxGeom_.get() || g.get() == cylinderGeom_.get() || g.get() == sphereGeom_.get());
+    };
+    auto isSharedMat = [&](const std::shared_ptr<Material>& m) {
+        if (!m) return false;
+        if (m.get() == groundMat_.get() || m.get() == roadMat_.get() || m.get() == trunkMat_.get() || m.get() == leafMat_.get()) return true;
+        for (auto& bm : buildingMats_) if (m.get() == bm.get()) return true;
+        return false;
+    };
+
+    root.traverseType<Mesh>([&](Mesh& m) {
+        if (auto g = m.geometry()) {
+            if (!isSharedGeom(g)) g->dispose();
+        }
+        if (auto mat = m.material()) {
+            if (!isSharedMat(mat)) mat->dispose();
+        }
     });
 }
 
-// Create chunk if missing and attach to root
+// Create chunk if missing and attach to root (immediate build)
 void TerrainStreamer::ensureChunk(int idx) {
     if (chunks_.count(idx)) return;
     auto ch = buildChunk(idx);
@@ -119,11 +173,19 @@ void TerrainStreamer::ensureChunk(int idx) {
     root_->add(ch);
 }
 
+// Enqueue chunk for deferred building respecting budget
+void TerrainStreamer::enqueueChunk(int idx) {
+    if (chunks_.count(idx)) return; // already built
+    if (queued_.count(idx)) return; // already queued
+    buildQueue_.push_back(idx);
+    queued_.insert(idx);
+}
+
 // Maintain a sliding window of chunks around centerIdx and remove others
 void TerrainStreamer::gcAround(int centerIdx) {
-    // Ensure required window exists
+    // Ensure required window exists (enqueue close-first)
     for (int i = centerIdx - keepBack_; i <= centerIdx + keepAhead_; ++i) {
-        ensureChunk(i);
+        if (!chunks_.count(i)) enqueueChunk(i);
     }
     // Collect chunks outside the window
     std::vector<int> toRemove;
@@ -140,6 +202,10 @@ void TerrainStreamer::gcAround(int centerIdx) {
             it->second->removeFromParent();
             chunks_.erase(it);
         }
+        // Also remove from queue if present
+        if (queued_.erase(idx)) {
+            buildQueue_.erase(std::remove(buildQueue_.begin(), buildQueue_.end(), idx), buildQueue_.end());
+        }
     }
 }
 
@@ -150,6 +216,18 @@ void TerrainStreamer::update(const Vector3& playerPos) {
     if (centerIdx != lastCenterIdx_) {
         gcAround(centerIdx);
         lastCenterIdx_ = centerIdx;
+    }
+
+    // Spend build budget constructing queued chunks
+    int budget = buildBudgetPerUpdate_;
+    while (budget-- > 0 && !buildQueue_.empty()) {
+        int idx = buildQueue_.front();
+        buildQueue_.erase(buildQueue_.begin());
+        queued_.erase(idx);
+        if (chunks_.count(idx)) continue;
+        auto ch = buildChunk(idx);
+        chunks_[idx] = ch;
+        root_->add(ch);
     }
 }
 
@@ -165,12 +243,15 @@ std::shared_ptr<Group> TerrainStreamer::buildChunk(int idx) {
     const float z0 = static_cast<float>(idx) * chunkLength_;
     const float z1 = z0 + chunkLength_;
 
+    // Use a deterministic RNG per chunk to keep results stable across runs and build order
+    std::mt19937 rng(static_cast<uint32_t>(idx) ^ 0x9E3779B9u);
+    auto frand = [&](float a, float b) { return std::uniform_real_distribution<float>(a, b)(rng); };
+    auto irand = [&](int a, int b) { return std::uniform_int_distribution<int>(a, b)(rng); };
+
     // Ground tile: one plane per chunk so they can be culled/removed independently
     {
-        auto gmat = MeshPhongMaterial::create();
-        gmat->color = Color(0.15f, 0.5f, 0.15f);
-        auto ground = Mesh::create(PlaneGeometry::create(S, chunkLength_), gmat);
-        ground->rotation.x = -math::PI / 2;        // lay flat
+        auto ground = Mesh::create(PlaneGeometry::create(S, chunkLength_), groundMat_);
+        ground->rotation.x = -math::PI / 2;            // lay flat
         ground->position.z = z0 + chunkLength_ * 0.5f; // center tile in the chunk
         ground->receiveShadow = true;
         grp->add(ground);
@@ -187,21 +268,11 @@ std::shared_ptr<Group> TerrainStreamer::buildChunk(int idx) {
         centers.emplace_back(x, 0.01f, z);
     }
 
-    auto road = makeRoadRibbon(centers, cfg_.roadWidth, Color(0.16f, 0.16f, 0.16f));
+    auto road = makeRoadRibbon(centers, cfg_.roadWidth, roadMat_);
     if (road) grp->add(road);
-
-    // Random helpers for placements and sizes
-    auto frand = [&](float a, float b) { return std::uniform_real_distribution<float>(a, b)(rng_); };
-    auto irand = [&](int a, int b) { return std::uniform_int_distribution<int>(a, b)(rng_); };
 
     // Buildings: simple colored boxes placed on either side of the road.
     if (cfg_.addBuildings) {
-        std::vector<Color> colors = {
-            Color(0.8f, 0.2f, 0.2f),
-            Color(0.2f, 0.6f, 0.9f),
-            Color(0.9f, 0.75f, 0.2f),
-            Color(0.6f, 0.6f, 0.6f)
-        };
         int count = irand(cfg_.minBuildingsPerCell, cfg_.maxBuildingsPerCell) * 4; // small multiplier for density
         for (int i = 0; i < count; ++i) {
             float w = frand(8.f, 16.f);
@@ -212,13 +283,13 @@ std::shared_ptr<Group> TerrainStreamer::buildChunk(int idx) {
             float zPos = frand(z0 + 4.f, z1 - 4.f);
             float xRoad = cfg_.curveAmp * std::sin(cfg_.curveFreq * zPos);
 
-            auto mat = MeshPhongMaterial::create();
-            mat->color = colors[i % colors.size()];
-            mat->shininess = 20;
-
-            auto mesh = Mesh::create(BoxGeometry::create(w, h, d), mat);
+            auto& mat = buildingMats_[static_cast<size_t>(i) % buildingMats_.size()];
+            auto mesh = Mesh::create(boxGeom_, mat);
+            mesh->name = "OBST_BUILDING";
+            mesh->scale.set(w, h, d);
             // Clamp to stay within ground width
-            mesh->position.set(std::clamp(xRoad + xOffset, -halfS + w * 0.5f, halfS - w * 0.5f), h * 0.5f, zPos);
+            float xPos = std::clamp(xRoad + xOffset, -halfS + w * 0.5f, halfS - w * 0.5f);
+            mesh->position.set(xPos, h * 0.5f, zPos);
             mesh->castShadow = true;
             mesh->receiveShadow = true;
             grp->add(mesh);
@@ -233,7 +304,8 @@ std::shared_ptr<Group> TerrainStreamer::buildChunk(int idx) {
         float clearance = cfg_.roadWidth * 0.5f + 8.f; // keep some distance from road
         int tries = 0;
         int placed = 0;
-        while (placed < treesPerChunk && tries < treesPerChunk * 10) {
+        const int maxTries = treesPerChunk * 8; // limit sampling work a bit
+        while (placed < treesPerChunk && tries < maxTries) {
             ++tries;
             float x = frand(-halfS, halfS);
             float z = frand(z0, z1);
@@ -245,16 +317,16 @@ std::shared_ptr<Group> TerrainStreamer::buildChunk(int idx) {
             float trunkR = totalH * 0.06f;
             float crownR = frand(2.f, 4.f);
 
-            auto trunkMat = MeshPhongMaterial::create();
-            trunkMat->color = Color(0.4f, 0.25f, 0.1f);
-            auto trunk = Mesh::create(CylinderGeometry::create(trunkR * 0.7f, trunkR, trunkH, 8), trunkMat);
+            auto trunk = Mesh::create(cylinderGeom_, trunkMat_);
+            trunk->name = "OBST_TREE_TRUNK";
+            trunk->scale.set(trunkR, trunkH, trunkR);
             trunk->position.set(x, trunkH * 0.5f, z);
             trunk->receiveShadow = true;
             grp->add(trunk);
 
-            auto leafMat = MeshPhongMaterial::create();
-            leafMat->color = Color(0.1f, 0.5f, 0.15f);
-            auto crown = Mesh::create(SphereGeometry::create(crownR, 12, 10), leafMat);
+            auto crown = Mesh::create(sphereGeom_, leafMat_);
+            crown->name = "OBST_TREE_CROWN";
+            crown->scale.set(crownR, crownR, crownR);
             crown->position.set(x, trunkH + crownR * 0.9f, z);
             crown->castShadow = true;
             grp->add(crown);

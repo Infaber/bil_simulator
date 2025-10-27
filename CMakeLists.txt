@@ -34,6 +34,9 @@ add_executable(threepp_bib
         src/scene/Sky.cpp
         src/game/CarCatalog.cpp
         src/game/CarSelection.cpp
+        # Collision and BVH
+        src/physics/CollisionSystem.cpp
+        src/thirdparty/bvh/BVH.cpp
 )
 
 # Make project source dir available at runtime for asset lookup (normalize slashes)

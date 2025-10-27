@@ -75,6 +75,9 @@ void App::setupScene() {
     // Initialize streaming world: dynamically generates chunks around the car
     streamer_ = std::make_unique<TerrainStreamer>(*scene_, envCfg_);
 
+    // Initialize collision system (BVH-based) operating on scene obstacles
+    collision_ = std::make_unique<CollisionSystem>(scene_);
+
     // Lights
     auto lights = createLights();
     scene_->add(lights);
@@ -228,14 +231,28 @@ void App::run() {
         }
 
         // Playing: Integrate car physics from input
+        // Save previous position for collision rollback
+        prevX_ = car_.x; prevZ_ = car_.z;
         car_.update(input_, dt);
         carMesh_->position.set(car_.x, 0.3f, car_.z);
         carMesh_->rotation.y = car_.yaw;
 
+        // Update camera controller after motion
         if (cameraController_) cameraController_->update(dt);
 
         // Stream terrain around the car's current position each frame
         if (streamer_) streamer_->update(carMesh_->position);
+
+        // Refresh collision index and test simple sphere collision against obstacles
+        if (collision_) {
+            collision_->updateIndex();
+            const Vector3 carCenter = carMesh_->position;
+            if (collision_->testSphereCollision(carCenter, carColliderRadius_)) {
+                // Collision: rollback position and halt
+                car_.x = prevX_; car_.z = prevZ_; car_.speed = 0.f;
+                carMesh_->position.set(car_.x, 0.3f, car_.z);
+            }
+        }
 
         if (sky_) sky_->update(camera_);
         renderer_.render(*scene_, *camera_);

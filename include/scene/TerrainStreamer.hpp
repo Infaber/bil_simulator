@@ -4,6 +4,8 @@
 #include <unordered_map>
 #include <limits>
 #include <random>
+#include <vector>
+#include <unordered_set>
 #include "scene/Environment.hpp" // for EnvironmentConfig
 
 // TerrainStreamer
@@ -44,17 +46,41 @@ private:
     int keepAhead_ = 4;
     int keepBack_ = 3;
 
+    // Limit how many brand new chunks we build per update to reduce stutter.
+    int buildBudgetPerUpdate_ = 1;
+
+    // Queue of chunk indices to build when budget allows, and a set to avoid duplicates.
+    std::vector<int> buildQueue_;
+    std::unordered_set<int> queued_;
+
     // Active chunks keyed by chunk index (floor(z / chunkLength_)).
     std::unordered_map<int, std::shared_ptr<threepp::Group>> chunks_;
 
     // Last center chunk index used to avoid redundant updates.
     int lastCenterIdx_ = std::numeric_limits<int>::min();
 
-    // Random generator used for per-chunk procedural placement.
+    // Random generator for chunk loading
     std::mt19937 rng_;
+
+    // Shared resources to reduce per-chunk allocations and GPU uploads.
+    std::shared_ptr<threepp::BufferGeometry> boxGeom_;      // unit box (1x1x1)
+    std::shared_ptr<threepp::BufferGeometry> cylinderGeom_; // unit cylinder (rTop/rBottom ratio), height 1
+    std::shared_ptr<threepp::BufferGeometry> sphereGeom_;   // unit sphere (r=1)
+
+    std::shared_ptr<threepp::MeshPhongMaterial> groundMat_;
+    std::shared_ptr<threepp::MeshPhongMaterial> roadMat_;
+    std::shared_ptr<threepp::MeshPhongMaterial> trunkMat_;
+    std::shared_ptr<threepp::MeshPhongMaterial> leafMat_;
+    std::vector<std::shared_ptr<threepp::MeshPhongMaterial>> buildingMats_;
+
+    // Ensure shared resources are created.
+    void initSharedResources();
 
     // Ensure a given chunk exists; if not, build and attach it.
     void ensureChunk(int idx);
+
+    // Enqueue chunk for building if missing; creation will occur respecting budget.
+    void enqueueChunk(int idx);
 
     // Ensure window of chunks around centerIdx exists and remove others.
     void gcAround(int centerIdx);
@@ -62,6 +88,6 @@ private:
     // Build and return a chunk group for a given chunk index.
     std::shared_ptr<threepp::Group> buildChunk(int idx);
 
-    // Helper: dispose geometry/materials for all meshes below a node.
-    static void disposeRecursive(threepp::Object3D& root);
+    // Helper: dispose geometry/materials for all meshes below a node, skipping shared ones.
+    void disposeRecursive(threepp::Object3D& root);
 };
