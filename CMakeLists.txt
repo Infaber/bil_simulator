@@ -50,7 +50,6 @@ add_executable(threepp_bib
         src/scene/TerrainStreamer.cpp
         src/scene/Sky.cpp
         src/game/CarCatalog.cpp
-        src/game/CarSelection.cpp
         src/game/CarBuilder.cpp
         src/physics/PhysicsWorld.cpp
 )

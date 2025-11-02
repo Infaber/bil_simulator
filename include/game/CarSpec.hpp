@@ -4,7 +4,7 @@
 #include <threepp/threepp.hpp>
 
 struct CarSpec {
-    std::string name;
+    std::string name{"Lamborghini Aventador"};
 
     // Visuals and asset
     threepp::Color color{threepp::Color::red}; // used only for fallback primitives or when MTL is missing
