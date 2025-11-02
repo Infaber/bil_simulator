@@ -90,6 +90,8 @@ void App::loadDefaultCar() {
     camera_->position.set(0, 4.5f, 9.0f);
     camera_->lookAt(carMesh_ ? carMesh_->position : Vector3(0,0,0));
     cameraController_ = std::make_unique<CameraController>(camera_, carMesh_ ? carMesh_ : std::shared_ptr<Object3D>(), 9.0f, 4.5f, 3.f);
+    // Start in back view
+    if (cameraController_) cameraController_->setMode(CameraController::CameraMode::ThirdPersonBack);
 }
 
 void App::createCarFromSpec(const CarSpec& spec) {

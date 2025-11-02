@@ -11,7 +11,7 @@
 // Follow camera with multiple perspectives cycled on Q:
 // - Third-person back (default)
 // - Third-person front (front-facing, looking back at the car)
-// - First-person (driver-ish view looking forward)
+// - Side view (lateral view of the car)
 // Behavior: snap along forward/back to avoid accel/brake drift; smooth lateral/vertical for pleasant turns.
 class CameraController {
 public:
@@ -59,25 +59,31 @@ public:
         const threepp::Vector3 up(0.f, 1.f, 0.f);             // world up
 
         threepp::Vector3 desired; // target camera position per mode
-        bool useAxisSmoothing = true;
+        threepp::Vector3 lookTarget = target_->position; // where the camera should look
+         bool useAxisSmoothing = true;
 
-        switch (mode_) {
-            case CameraMode::ThirdPersonBack: {
+         switch (mode_) {
+             case CameraMode::ThirdPersonBack: {
                 desired = target_->position + threepp::Vector3(0.f, thirdHeight_, 0.f) + threepp::Vector3(forward.x * -thirdDistance_, 0.f, forward.z * -thirdDistance_);
-                break;
-            }
-            case CameraMode::ThirdPersonFront: {
+                lookTarget = target_->position;
+                 break;
+             }
+             case CameraMode::ThirdPersonFront: {
                 desired = target_->position + threepp::Vector3(0.f, frontHeight_, 0.f) + threepp::Vector3(forward.x * frontDistance_, 0.f, forward.z * frontDistance_);
-                break;
-            }
-            case CameraMode::FirstPerson: {
-                desired = target_->position + threepp::Vector3(0.f, fpHeight_, 0.f) + threepp::Vector3(forward.x * fpForward_, 0.f, forward.z * fpForward_);
-                useAxisSmoothing = false; // lock FP for stability
-                break;
-            }
-        }
+                lookTarget = target_->position;
+                 break;
+             }
+             case CameraMode::FirstPerson: { // repurposed as Side view
+                 // Lateral offset to the car's right side with some height
+                 desired = target_->position + threepp::Vector3(0.f, fpHeight_, 0.f) + threepp::Vector3(right.x * fpForward_, 0.f, right.z * fpForward_);
+                // Look directly at the car from the side
+                lookTarget = target_->position;
+                 useAxisSmoothing = true; // smooth like third-person
+                 break;
+             }
+         }
 
-        if (useAxisSmoothing) {
+         if (useAxisSmoothing) {
             // Decompose motion into vehicle-local axes; snap forward/back, smooth side/up.
             const threepp::Vector3 curr = camera_->position;
             const threepp::Vector3 delta = desired - curr;
@@ -95,13 +101,13 @@ public:
 
             const threepp::Vector3 next = curr + step;
             camera_->position.set(next.x, next.y, next.z);
-            camera_->lookAt(target_->position);
-        } else {
-            // First-person: place and aim forward
+            camera_->lookAt(lookTarget);
+         } else {
+            // Legacy branch (unused now)
             camera_->position.set(desired.x, desired.y, desired.z);
             const threepp::Vector3 lookPoint = desired + threepp::Vector3(forward.x * 10.f, 0.f, forward.z * 10.f);
             camera_->lookAt(lookPoint);
-        }
+         }
     }
 
     // Quick live tuning of follow parameters
@@ -110,13 +116,13 @@ public:
         thirdDistance_ = distance; thirdHeight_ = height; // keep third-person back in sync
     }
 
-    // Cycle camera mode: third-back -> third-front -> first-person -> ...
+    // Cycle camera mode: third-back -> third-front -> side -> ...
     void cycleMode() {
         if (mode_ == CameraMode::ThirdPersonBack) {
             setMode(CameraMode::ThirdPersonFront);
         } else if (mode_ == CameraMode::ThirdPersonFront) {
             setMode(CameraMode::FirstPerson);
-        } else { // FirstPerson
+        } else { // Side view
             setMode(CameraMode::ThirdPersonBack);
         }
     }
@@ -132,7 +138,7 @@ public:
             case CameraMode::ThirdPersonFront:
                 camera_->fov = frontFov_;
                 break;
-            case CameraMode::FirstPerson:
+            case CameraMode::FirstPerson: // Side view FOV
                 camera_->fov = fpFov_;
                 break;
         }
@@ -163,9 +169,10 @@ public:
     float frontHeight_ = 4.2f;
     float frontFov_ = 60.f;
 
-    float fpHeight_ = 1.2f;
-    float fpForward_ = 0.25f;
-    float fpFov_ = 80.f;
+    // Side view parameters (reusing fp* names for compatibility)
+    float fpHeight_ = 3.5f;   // vertical offset for side view
+    float fpForward_ = 8.0f;  // lateral distance to the side (uses 'right' axis)
+     float fpFov_ = 60.0f;     // narrower FOV for side view
 
 private:
     bool useAlt_{false};
