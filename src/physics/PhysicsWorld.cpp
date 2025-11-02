@@ -288,16 +288,18 @@ void PhysicsWorld::step(float dt) {
             for (int j = 0; j < numContacts; ++j) {
                 const btManifoldPoint& pt = manifold->getContactPoint(j);
                 if (pt.getDistance() <= 0.02f) { // in contact or slightly penetrating
-                    btVector3 n = pt.m_normalWorldOnB; // points from B -> A
-                    // For separation: move A along +n, move B along -n
-                    if (b == carBody_) n = -n; // car is B => use -n; car is A => use +n
-                    n.setY(0);
-                    if (n.length2() > 1e-6) {
-                        n.normalize();
-                        accumNormal += n;
-                    }
-                    collided = true;
-                }
+                    // Require actual penetration to avoid spurious slowdowns from grazing contacts
+                    if (pt.getDistance() >= 0.0f) continue;
+                     btVector3 n = pt.m_normalWorldOnB; // points from B -> A
+                     // For separation: move A along +n, move B along -n
+                     if (b == carBody_) n = -n; // car is B => use -n; car is A => use +n
+                     n.setY(0);
+                     if (n.length2() > 1e-6) {
+                         n.normalize();
+                         accumNormal += n;
+                     }
+                     collided = true;
+                 }
             }
         }
 
@@ -321,21 +323,25 @@ void PhysicsWorld::step(float dt) {
             btVector3 vel = carBody_->getLinearVelocity();
             vel.setY(0);
             float incoming = std::sqrt((float)vel.length2());
-            float backSpeed = std::clamp(incoming * knockbackFactor_, knockbackMin_, knockbackMax_);
 
-            // Apply reverse planar velocity and small positional nudge
-            btVector3 newVel = backDir * backSpeed;
-            carBody_->setLinearVelocity(btVector3(newVel.x(), 0, newVel.z()));
+            // Ignore tiny bumps to avoid random slowdowns
+            if (incoming >= 0.8f) {
+                float backSpeed = std::clamp(incoming * knockbackFactor_, knockbackMin_, knockbackMax_);
 
-            btTransform tr; carBody_->getMotionState()->getWorldTransform(tr);
-            btVector3 pos = tr.getOrigin();
-            pos += backDir * knockNudge_;
-            tr.setOrigin(pos);
-            carBody_->setWorldTransform(tr);
-            carBody_->getMotionState()->setWorldTransform(tr);
+                // Apply reverse planar velocity and small positional nudge
+                btVector3 newVel = backDir * backSpeed;
+                carBody_->setLinearVelocity(btVector3(newVel.x(), 0, newVel.z()));
 
-            // Short cooldown to avoid repeated knockbacks while resting against an obstacle
-            knockCooldown_ = 0.35f;
+                btTransform tr; carBody_->getMotionState()->getWorldTransform(tr);
+                btVector3 pos = tr.getOrigin();
+                pos += backDir * knockNudge_;
+                tr.setOrigin(pos);
+                carBody_->setWorldTransform(tr);
+                carBody_->getMotionState()->setWorldTransform(tr);
+
+                // Short cooldown to avoid repeated knockbacks while resting against an obstacle
+                knockCooldown_ = 0.35f;
+            }
         }
 
         // Adjust Y to follow curb/sidewalk height profile so the car climbs up/down
