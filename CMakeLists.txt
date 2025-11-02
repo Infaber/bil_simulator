@@ -54,6 +54,7 @@ add_executable(threepp_bib
         src/scene/Sky.cpp
         src/game/CarCatalog.cpp
         src/game/CarBuilder.cpp
+        src/game/PowerupManager.cpp
         src/physics/PhysicsWorld.cpp
 )
 

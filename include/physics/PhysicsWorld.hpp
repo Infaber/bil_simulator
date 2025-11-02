@@ -60,6 +60,14 @@ public:
     /// @param dt Delta time in seconds (typically 1/60)
     void step(float dt);
 
+    /// Set powerup manager for effect integration
+    /// @param powerupMgr Pointer to powerup manager (can be null)
+    void setPowerupManager(class PowerupManager* powerupMgr) { powerupManager_ = powerupMgr; }
+
+    /// Apply jump force to car (for jump powerup)
+    /// @param force Upward force to apply
+    void applyJumpForce(float force);
+
 private:
     std::shared_ptr<threepp::Scene> scene_;
     EnvironmentConfig cfg_{};
@@ -98,6 +106,9 @@ private:
     float knockbackMax_{7.0f};
     float knockNudge_{0.06f};
     float knockCooldown_{0.f};
+
+    // Powerup integration
+    class PowerupManager* powerupManager_{nullptr};
 
     // Helpers
     static bool isObstacle(const threepp::Object3D& obj);

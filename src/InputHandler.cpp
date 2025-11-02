@@ -38,6 +38,11 @@ void InputHandler::onKeyPressed(KeyEvent event) {
             if (onReset) onReset();
             break;
 
+        // Activate powerup
+        case Key::SPACE:
+            if (onUsePowerup) onUsePowerup();
+            break;
+
         default:
             break;
     }

@@ -1,5 +1,7 @@
 #include "App.hpp"
 #include "game/CarBuilder.hpp"
+#include "game/PowerupManager.hpp"
+#include "game/Powerup.hpp"
 #include "scene/Lights.hpp"
 #include "scene/CameraController.hpp"
 #include "scene/WheelAnimator.hpp"
@@ -51,6 +53,9 @@ App::App()
     inputHandler_->onCycleCamera = [this]() {
         if (cameraController_) cameraController_->cycleMode();
     };
+    inputHandler_->onUsePowerup = [this]() {
+        if (powerupManager_) powerupManager_->activateHeldPowerup();
+    };
 
     // Handle window resize
     canvas_.onWindowResize([this](WindowSize size) {
@@ -87,6 +92,7 @@ void App::setupScene() {
 
     streamer_ = std::make_unique<TerrainStreamer>(*scene_, envCfg_);
     physics_ = std::make_unique<PhysicsWorld>(scene_, envCfg_);
+    powerupManager_ = std::make_unique<PowerupManager>(*scene_);
 
     auto lights = createLights();
     scene_->add(lights);
@@ -107,6 +113,7 @@ void App::loadDefaultCar() {
     if (physics_) {
         physics_->setCarMesh(carMesh_);
         physics_->resetCar();
+        physics_->setPowerupManager(powerupManager_.get());
     }
 
     // Third-person camera
@@ -159,6 +166,44 @@ void App::run() {
             // Animate wheels
             if (wheelAnimator_ && carMesh_) {
                 wheelAnimator_->update(carMesh_->position, carMesh_->rotation.y, input_, dt);
+            }
+
+            // Update powerups
+            if (powerupManager_ && carMesh_) {
+                // Check if jump was just activated (before update clears it)
+                static bool wasJumpActive = false;
+
+                auto activePowerup = powerupManager_->getActivePowerup();
+                const bool isJumpActive = activePowerup.has_value() &&
+                                         activePowerup->type == PowerupType::Jump;
+
+                std::cout << "[App DEBUG] wasJumpActive=" << wasJumpActive
+                          << " isJumpActive=" << isJumpActive
+                          << " hasActivePowerup=" << activePowerup.has_value();
+                if (activePowerup.has_value()) {
+                    std::cout << " type=" << static_cast<int>(activePowerup->type)
+                              << " remainingTime=" << activePowerup->remainingTime;
+                }
+                std::cout << std::endl;
+
+                if (isJumpActive && !wasJumpActive && physics_) {
+                    std::cout << "[App] *** JUMP DETECTED! APPLYING FORCE NOW! ***\n";
+                    physics_->applyJumpForce(powerupManager_->getConfig().jumpForce);
+                    std::cout << "[App] Jump force application complete\n";
+                }
+                wasJumpActive = isJumpActive;
+
+                powerupManager_->update(carMesh_->position, carMesh_->rotation.y, dt);
+
+                // Spawn powerups ahead of the car occasionally
+                static float spawnTimer = 0.0f;
+                spawnTimer += dt;
+                if (spawnTimer > 5.0f) { // Spawn every 5 seconds
+                    float spawnZ = carMesh_->position.z + 30.0f; // Spawn 30m ahead
+                    float roadCenterX = envCfg_.curveAmp * std::sin(envCfg_.curveFreq * spawnZ);
+                    powerupManager_->spawnRandomPowerup(spawnZ, roadCenterX);
+                    spawnTimer = 0.0f;
+                }
             }
 
              if (sky_) sky_->update(camera_);

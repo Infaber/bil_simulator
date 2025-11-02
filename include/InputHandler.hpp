@@ -31,6 +31,7 @@ public:
     // Action Controls (one-shot on press)
     std::function<void()> onReset;         ///< R key - reset car position
     std::function<void()> onCycleCamera;   ///< Q key - cycle camera modes
+    std::function<void()> onUsePowerup;    ///< SPACE key - activate held powerup
 
     // Menu/Selection Controls (one-shot on press)
     std::function<void()> onSelectPrev;    ///< A key - previous menu item

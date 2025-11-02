@@ -67,6 +67,7 @@ private:
     std::unique_ptr<PhysicsWorld> physics_;
     std::unique_ptr<WheelAnimator> wheelAnimator_;
     std::unique_ptr<Sky> sky_;
+    std::unique_ptr<class PowerupManager> powerupManager_;
 
     // Update tracking
     int indexFrameCounter_{0};
