@@ -166,7 +166,7 @@ void App::run() {
                     const float maxStep = 2.0f * math::PI;
                     if (dTheta > maxStep) dTheta = maxStep; else if (dTheta < -maxStep) dTheta = -maxStep;
                     w.rot += dTheta;
-                    w.pivot->rotateOnAxis(w.axisLocal, -dTheta);
+                    w.pivot->rotateOnAxis(w.axisLocal, dTheta);
                 }
                 lastCarPos_.copy(cur);
             }
