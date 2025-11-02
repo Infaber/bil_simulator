@@ -1,0 +1,53 @@
+#pragma once
+
+#include "scene/Environment.hpp"
+#include <threepp/threepp.hpp>
+#include <random>
+#include <memory>
+#include <vector>
+
+// PropPlacer
+// ----------
+// Handles placement of environmental props (buildings and trees) within terrain chunks.
+// Uses shared geometries and materials for efficiency, and implements collision
+// avoidance to prevent props from spawning on roads or overlapping.
+//
+// Usage:
+//   1. Create with SharedResources containing geometries and materials
+//   2. Call placeBuildings() and placeTrees() for each chunk
+//   3. Each placement uses a deterministic RNG for consistent results
+class PropPlacer {
+public:
+    struct SharedResources {
+        std::shared_ptr<threepp::BufferGeometry> boxGeom;
+        std::shared_ptr<threepp::BufferGeometry> cylinderGeom;
+        std::shared_ptr<threepp::BufferGeometry> sphereGeom;
+        std::shared_ptr<threepp::MeshPhongMaterial> trunkMat;
+        std::shared_ptr<threepp::MeshPhongMaterial> leafMat;
+        std::vector<std::shared_ptr<threepp::MeshPhongMaterial>> buildingMats;
+    };
+
+    PropPlacer(SharedResources resources);
+
+    // Place buildings in a chunk
+    void placeBuildings(
+        threepp::Group& parent,
+        const EnvironmentConfig& cfg,
+        std::mt19937& rng,
+        float z0, float z1,
+        float worldHalfWidth
+    );
+
+    // Place trees in a chunk
+    void placeTrees(
+        threepp::Group& parent,
+        const EnvironmentConfig& cfg,
+        std::mt19937& rng,
+        float z0, float z1,
+        float worldHalfWidth
+    );
+
+private:
+    SharedResources resources_;
+};
+

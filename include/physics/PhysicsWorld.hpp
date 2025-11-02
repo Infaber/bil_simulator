@@ -19,30 +19,45 @@ class btMotionState;
 
 // PhysicsWorld
 // -------------
-// Thin wrapper around Bullet to:
-// - Maintain a dynamics world
-// - Create static collision bodies for streamed obstacles (by name prefix "OBST_")
-// - Simulate a single dynamic car body constrained to yaw-only rotation
-// - Apply simple car controls from CarInput (accelerate/brake/turn)
+// Physics simulation manager using Bullet Physics for the driving game.
+//
+// Features:
+//   - Dynamic car physics with realistic mass and inertia
+//   - Static collision bodies for obstacles (objects with "OBST_" prefix)
+//   - Arcade-style driving controls (acceleration, braking, steering)
+//   - Collision detection and response
+//   - Height-based terrain following (curbs and sidewalks)
+//   - Constrained to 2D driving (XZ plane movement, Y-axis rotation)
+//
+// Usage:
+//   1. Create with scene and environment config
+//   2. Call setCarMesh() to setup car physics
+//   3. Each frame: updateIndex() (occasional), applyInput(), step()
+//   4. Car visual mesh is automatically synced with physics
 class PhysicsWorld {
 public:
     explicit PhysicsWorld(std::shared_ptr<threepp::Scene> scene, const EnvironmentConfig& cfg);
     ~PhysicsWorld();
 
-    // Discover obstacles under the scene and keep a matching set of static rigid bodies.
-    // Safe to call every frame (incremental update).
+    /// Update physics bodies for obstacles in the scene
+    /// Incrementally adds/removes bodies as terrain streams in/out
     void updateIndex();
 
-    // Create/replace the car rigid body to follow the provided mesh/group (visual).
+    /// Set the visual car mesh and create matching physics body
+    /// @param carMesh The car's visual representation (Group containing meshes)
     void setCarMesh(const std::shared_ptr<threepp::Group>& carMesh);
 
-    // Reset car pose and velocities to origin, keep current mesh reference.
+    /// Reset car to origin with zero velocity
+    /// Position is adjusted for terrain height (curbs/sidewalks)
     void resetCar();
 
-    // Apply input for this frame; uses simple velocities. Call before step().
+    /// Apply player input to car physics (call before step())
+    /// @param input Current input state (forward/backward/left/right)
+    /// @param dt Delta time in seconds
     void applyInput(const CarInput& input, float dt);
 
-    // Step Bullet simulation and sync carMesh transform from physics.
+    /// Advance physics simulation and sync visual mesh
+    /// @param dt Delta time in seconds (typically 1/60)
     void step(float dt);
 
 private:

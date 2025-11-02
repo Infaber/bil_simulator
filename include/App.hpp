@@ -3,57 +3,75 @@
 #include "Car.hpp"
 #include "threepp/threepp.hpp"
 #include "scene/Environment.hpp"
-#include <memory>
 #include "physics/PhysicsWorld.hpp"
+#include <memory>
 
-class InputHandler; // forward decl
-class CameraController; // forward decl
-class TerrainStreamer; // forward decl
-struct CarSpec; // forward decl
-class Sky; // forward decl
+// Forward declarations
+class InputHandler;
+class CameraController;
+class TerrainStreamer;
+struct CarSpec;
+class Sky;
+class WheelAnimator;
 
-class App /* no longer a KeyListener */ {
+// App
+// ---
+// Main application class that orchestrates the driving game.
+//
+// Responsibilities:
+//   - Initialize rendering, physics, and scene
+//   - Handle input and update game state
+//   - Coordinate camera, terrain streaming, and car physics
+//   - Run the main game loop
+//
+// Architecture:
+//   - Rendering: threepp (Three.js port for C++)
+//   - Physics: Bullet Physics via PhysicsWorld
+//   - Input: Keyboard via InputHandler
+//   - Terrain: Procedural via TerrainStreamer
+//
+// Lifecycle:
+//   1. Construction: Setup canvas, scene, input, physics
+//   2. run(): Enter main loop, update at ~60 FPS
+//   3. Destruction: Automatic cleanup of subsystems
+class App {
 public:
     App();
     ~App();
+
+    /// Start the main game loop (blocks until window closes)
     void run();
 
 private:
+    // Application state
     enum class AppState { Playing };
+    AppState state_{AppState::Playing};
 
+    // Rendering core
     threepp::Canvas canvas_;
     threepp::GLRenderer renderer_;
     std::shared_ptr<threepp::Scene> scene_;
     std::shared_ptr<threepp::PerspectiveCamera> camera_;
+
+    // Car and environment
     std::shared_ptr<threepp::Group> carMesh_;
+    EnvironmentConfig envCfg_{};
 
-
+    // Input state
     CarInput input_;
-
     std::shared_ptr<InputHandler> inputHandler_;
+
+    // Game subsystems
     std::unique_ptr<CameraController> cameraController_;
-    std::unique_ptr<TerrainStreamer> streamer_; // streaming world
+    std::unique_ptr<TerrainStreamer> streamer_;
+    std::unique_ptr<PhysicsWorld> physics_;
+    std::unique_ptr<WheelAnimator> wheelAnimator_;
     std::unique_ptr<Sky> sky_;
 
-    // Bullet physics world driving the car and collisions
-    std::unique_ptr<PhysicsWorld> physics_;
+    // Update tracking
+    int indexFrameCounter_{0};
 
-    AppState state_{AppState::Playing};
-
-    EnvironmentConfig envCfg_{}; // base config for environment creation
-
-    // Wheel animation state (per wheel): rotate a pivot at the wheel center around a local-axis
-    struct WheelRef {
-        threepp::Object3D* pivot{nullptr};
-        threepp::Vector3 axisLocal{1,0,0}; // normalized local axis
-        float radius{0.35f};               // meters in scene units
-        float rot{0.0f};                   // accumulated rotation radians
-    };
-    std::vector<WheelRef> wheels_;
-    float wheelSpinScale_{6.0f}; // visual multiplier (higher = faster spin)
-    threepp::Vector3 lastCarPos_{0,0,0};
-    int indexFrameCounter_{0}; // throttle physics->updateIndex calls
-
+    // Initialization
     void setupScene();
 
     void loadDefaultCar();

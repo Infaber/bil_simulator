@@ -8,32 +8,49 @@
 
 // CameraController
 // ----------------
-// Follow camera with multiple perspectives cycled on Q:
-// - Third-person back (default)
-// - Third-person front (front-facing, looking back at the car)
-// - Side view (lateral view of the car)
-// Behavior: snap along forward/back to avoid accel/brake drift; smooth lateral/vertical for pleasant turns.
+// Dynamic camera system with multiple view modes for cinematic gameplay.
+//
+// Camera Modes:
+//   - ThirdPersonBack: Chase camera behind the car (default)
+//   - ThirdPersonFront: Forward-facing camera looking back at car
+//   - FirstPerson: Side view of the car (repurposed mode)
+//
+// Features:
+//   - Smooth camera interpolation for natural movement
+//   - Axis-aligned smoothing (snap forward/back, smooth lateral/vertical)
+//   - Automatic target following
+//   - Configurable distance, height, and follow speed
+//
+// Usage:
+//   1. Create with camera, target, and parameters
+//   2. Call update() each frame with delta time
+//   3. Use cycleMode() to switch between views (Q key)
 class CameraController {
 public:
-    // Mode selection
+    /// Available camera modes
     enum class CameraMode { ThirdPersonBack, ThirdPersonFront, FirstPerson };
 
-    // Public state kept simple and explicit for quick tuning
-    std::shared_ptr<threepp::PerspectiveCamera> camera_; // camera to control
-    std::shared_ptr<threepp::Object3D> target_;           // object to follow (reads position/yaw)
+    // Public members for easy runtime tuning
+    std::shared_ptr<threepp::PerspectiveCamera> camera_; ///< Controlled camera
+    std::shared_ptr<threepp::Object3D> target_;          ///< Target to follow
 
-    // Base follow parameters (used as defaults for third-person back)
-    float distance_;  // trailing distance behind the target
-    float height_;    // vertical offset above the target
-    float speed_;     // interpolation speed toward the target position
+    // Follow parameters
+    float distance_;  ///< Distance from target
+    float height_;    ///< Height above target
+    float speed_;     ///< Interpolation speed (higher = snappier)
 
-    // Alternate perspective params (legacy toggle; kept for compatibility)
+    // Legacy alternate mode parameters
     float altDistance_ = 10.f;
     float altHeight_ = 4.f;
     float defaultFov_ = 60.f;
     float altFov_ = 80.f;
 
-    // Construct a controller with the camera, target and tuning params.
+    /// Construct camera controller
+    /// @param camera The camera to control
+    /// @param target The object to follow
+    /// @param distance Distance from target
+    /// @param height Height above target
+    /// @param followSpeed Interpolation speed (higher = faster following)
     CameraController(std::shared_ptr<threepp::PerspectiveCamera> camera,
                      std::shared_ptr<threepp::Object3D> target,
                      float distance = 10.f,
@@ -43,11 +60,14 @@ public:
           distance_(distance), height_(height), speed_(followSpeed),
           thirdDistance_(distance), thirdHeight_(height) {}
 
-    // Swap target at runtime (e.g., when respawning a car)
-    void setTarget(std::shared_ptr<threepp::Object3D> target) { target_ = std::move(target); }
+    /// Change the follow target at runtime
+    /// @param target New target object
+    void setTarget(std::shared_ptr<threepp::Object3D> target) {
+        target_ = std::move(target);
+    }
 
-    // Advance camera toward its desired position based on active mode.
-    // dt: seconds since last update. Uses target_->rotation.y as yaw.
+    /// Update camera position and orientation
+    /// @param dt Delta time in seconds
     void update(float dt) const {
         if (!camera_ || !target_) return;
 

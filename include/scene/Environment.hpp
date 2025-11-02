@@ -3,30 +3,35 @@
 #include <memory>
 
 // EnvironmentConfig
-// ------------------
-// Minimal set of parameters used by the dynamic environment streamer and physics height profile.
-// Drives ground size, road shape, and the presence/density of buildings/trees.
+// -----------------
+// Configuration parameters for procedurally generated environment.
+// Controls terrain size, road geometry, and prop placement.
+//
+// Used by:
+//   - TerrainStreamer: chunk generation and content placement
+//   - PhysicsWorld: height calculation for curbs/sidewalks
 struct EnvironmentConfig {
-    float groundSize = 400.f;      // width/height of square ground plane
-    float roadWidth  = 14.f;       // road ribbon width
+    // Terrain Dimensions
+    float groundSize = 400.f;       ///< Width/depth of world in meters
+    float roadWidth = 14.f;         ///< Road surface width in meters
 
-    // Streetscape
-    float curbHeight   = 0.20f;    // curb height in meters
-    float curbWidth    = 0.50f;    // curb (top) width in meters
-    float sidewalkWidth = 2.50f;   // sidewalk width beyond curb on each side
+    // Road Features
+    float curbHeight = 0.20f;       ///< Curb elevation in meters
+    float curbWidth = 0.50f;        ///< Curb top surface width in meters
+    float sidewalkWidth = 2.50f;    ///< Sidewalk width beyond curb
 
-    // Curved road shape parameters
-    bool  curved          = true;  // enable curved road (always true in current impl)
-    float curveAmp        = 6.f;   // sine amplitude for road centerline offset
-    float curveFreq       = 0.015f;// sine frequency along Z
-    float roadSegment     = 8.f;   // sampling step for tessellation
+    // Road Curvature (sine wave along Z-axis)
+    bool curved = true;             ///< Enable curved road (currently always on)
+    float curveAmp = 6.f;           ///< Lateral amplitude of road curves
+    float curveFreq = 0.015f;       ///< Frequency of curves (cycles per meter)
+    float roadSegment = 8.f;        ///< Distance between road vertices (tessellation)
 
-    // Buildings placement: toggle and rough count range
-    bool  addBuildings  = true;
-    int   minBuildingsPerCell = 1;
-    int   maxBuildingsPerCell = 4;
+    // Building Placement
+    bool addBuildings = true;       ///< Enable building generation
+    int minBuildingsPerCell = 1;    ///< Minimum buildings per chunk side
+    int maxBuildingsPerCell = 4;    ///< Maximum buildings per chunk side
 
-    // Trees placement: toggle and total count across the map
-    bool  addTrees      = true;
-    int   treeCount     = 300;
+    // Tree Placement
+    bool addTrees = true;           ///< Enable tree generation
+    int treeCount = 300;            ///< Target tree density across world
 };

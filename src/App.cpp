@@ -2,6 +2,7 @@
 #include "game/CarBuilder.hpp"
 #include "scene/Lights.hpp"
 #include "scene/CameraController.hpp"
+#include "scene/WheelAnimator.hpp"
 #include "InputHandler.hpp"
 #include "scene/TerrainStreamer.hpp"
 #include "game/CarSpec.hpp"
@@ -17,45 +18,67 @@ App::App()
       scene_(Scene::create()),
       camera_(PerspectiveCamera::create(60, canvas_.aspect(), 0.1, 1500)) {
 
-    std::cout << "[App] Canvas and renderer initialized" << std::endl;
+    std::cout << "[App] Initializing Bilsimulator...\n";
+
+    // Enable shadow mapping for realistic lighting
     renderer_.shadowMap().enabled = true;
+    std::cout << "[App] Renderer initialized with shadows\n";
 
+    // Setup scene, physics, and environment
     setupScene();
-    std::cout << "[App] Scene set up" << std::endl;
+    std::cout << "[App] Scene configured\n";
 
+    // Setup input handling
     inputHandler_ = std::make_shared<InputHandler>();
     canvas_.addKeyListener(*inputHandler_);
 
-    // Driving mapping
-    inputHandler_->onForward  = [this](bool v) { input_.forward  = v; };
-    inputHandler_->onBackward = [this](bool v) { input_.backward = v; };
-    inputHandler_->onLeft     = [this](bool v) { input_.left     = v; };
-    inputHandler_->onRight    = [this](bool v) { input_.right    = v; };
-    inputHandler_->onReset    = [this]()      { if (physics_) physics_->resetCar(); };
-    inputHandler_->onCycleCamera = [this]() { if (cameraController_) cameraController_->cycleMode(); };
+    // Bind input callbacks to car controls
+    inputHandler_->onForward = [this](bool pressed) {
+        input_.forward = pressed;
+    };
+    inputHandler_->onBackward = [this](bool pressed) {
+        input_.backward = pressed;
+    };
+    inputHandler_->onLeft = [this](bool pressed) {
+        input_.left = pressed;
+    };
+    inputHandler_->onRight = [this](bool pressed) {
+        input_.right = pressed;
+    };
+    inputHandler_->onReset = [this]() {
+        if (physics_) physics_->resetCar();
+    };
+    inputHandler_->onCycleCamera = [this]() {
+        if (cameraController_) cameraController_->cycleMode();
+    };
 
-    // Window resize
-    canvas_.onWindowResize([&](WindowSize size) {
+    // Handle window resize
+    canvas_.onWindowResize([this](WindowSize size) {
         camera_->aspect = size.aspect();
         camera_->updateProjectionMatrix();
         renderer_.setSize(size);
     });
 
-    // Load a default car immediately and start playing
+    // Load default car and begin
     loadDefaultCar();
-    std::cout << "[App] Default car loaded" << std::endl;
+    std::cout << "[App] Default car loaded. Ready to drive!\n";
 }
 
 App::~App() = default;
 
 void App::setupScene() {
-    scene_->background = Color::skyblue;
-    renderer_.setClearColor(Color::skyblue);
+    // Set sky blue background
+    const Color skyColor = Color::skyblue;
+    scene_->background = skyColor;
+    renderer_.setClearColor(skyColor);
 
+    // Configure environment parameters
     envCfg_.roadWidth = 14.f;
     envCfg_.curveAmp = 6.f;
     envCfg_.curveFreq = 0.015f;
     envCfg_.roadSegment = 8.f;
+
+    // Enable buildings
     envCfg_.addBuildings = true;
     envCfg_.minBuildingsPerCell = 1;
     envCfg_.maxBuildingsPerCell = 4;
@@ -109,17 +132,10 @@ void App::createCarFromSpec(const CarSpec& spec) {
         std::cout << "[App] Car mesh is null (fallback?)" << std::endl;
     }
 
-    // Populate wheel refs
-    wheels_.clear();
-    wheels_.reserve(built.wheels.size());
-    for (const auto& w : built.wheels) {
-        threepp::Object3D* pivot; threepp::Vector3 axisLocal; float radius;
-        std::tie(pivot, axisLocal, radius) = w;
-        wheels_.push_back(WheelRef{pivot, axisLocal, radius, 0.0f});
-    }
-    std::cout << "[App] Wheels: " << wheels_.size() << std::endl;
-
-    lastCarPos_.copy(carMesh_ ? carMesh_->position : Vector3(0,0,0));
+    // Setup wheel animation
+    if (!wheelAnimator_) wheelAnimator_ = std::make_unique<WheelAnimator>();
+    wheelAnimator_->setWheels(built.wheels);
+    std::cout << "[App] Wheels: " << wheelAnimator_->wheelCount() << std::endl;
 }
 
 void App::run() {
@@ -140,45 +156,19 @@ void App::run() {
             if (cameraController_) cameraController_->update(dt);
             if (streamer_ && carMesh_) streamer_->update(carMesh_->position);
 
-            // Wheel spin: movement-based + input-based (spin when accelerating/braking)
-            if (carMesh_ && !wheels_.empty()) {
-                Vector3 cur = carMesh_->position;
-                Vector3 delta = cur.clone().sub(lastCarPos_);
-                float planarDist = std::sqrt(delta.x * delta.x + delta.z * delta.z);
-                float yaw = carMesh_->rotation.y;
-                Vector3 fwd(std::sin(yaw), 0, std::cos(yaw));
-                float proj = delta.dot(fwd);
-                float moveSign = (proj >= 0.0f) ? 1.0f : -1.0f;
-
-                // Input-driven spin component
-                constexpr float kAccelSpinRate = 6.0f; // rad/s when held
-                float inputSpin = 0.0f;
-                if (input_.forward) inputSpin += kAccelSpinRate * dt;
-                if (input_.backward) inputSpin -= kAccelSpinRate * dt;
-
-                for (auto& w : wheels_) {
-                    if (!w.pivot || w.radius <= 1e-4f) continue;
-                    float dTheta = 0.0f;
-                    if (planarDist > 1e-6f) {
-                        dTheta += moveSign * (planarDist / w.radius) * wheelSpinScale_;
-                    }
-                    dTheta += inputSpin; // add visual spin when accelerating/braking
-                    const float maxStep = 2.0f * math::PI;
-                    if (dTheta > maxStep) dTheta = maxStep; else if (dTheta < -maxStep) dTheta = -maxStep;
-                    w.rot += dTheta;
-                    w.pivot->rotateOnAxis(w.axisLocal, dTheta);
-                }
-                lastCarPos_.copy(cur);
+            // Animate wheels
+            if (wheelAnimator_ && carMesh_) {
+                wheelAnimator_->update(carMesh_->position, carMesh_->rotation.y, input_, dt);
             }
 
-            if (sky_) sky_->update(camera_);
-            renderer_.render(*scene_, *camera_);
-        } catch (const std::exception& e) {
-            std::cerr << "[App] Exception in frame: " << e.what() << std::endl;
-            throw; // let main() catch it and exit
-        } catch (...) {
-            std::cerr << "[App] Unknown exception in frame" << std::endl;
-            throw;
-        }
-    });
-}
+             if (sky_) sky_->update(camera_);
+             renderer_.render(*scene_, *camera_);
+         } catch (const std::exception& e) {
+             std::cerr << "[App] Exception in frame: " << e.what() << std::endl;
+             throw; // let main() catch it and exit
+         } catch (...) {
+             std::cerr << "[App] Unknown exception in frame" << std::endl;
+             throw;
+         }
+     });
+ }

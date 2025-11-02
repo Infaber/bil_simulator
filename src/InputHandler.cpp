@@ -2,39 +2,67 @@
 
 using namespace threepp;
 
-// onKeyPressed/onKeyReleased
-// --------------------------
-// Maps WASD/R keys to simple callbacks bound by App. On press, boolean
-// callbacks are invoked with true; on release with false. Reset is one-shot.
 void InputHandler::onKeyPressed(KeyEvent event) {
     switch (event.key) {
-        case Key::W: if (onForward) onForward(true); break;
-        case Key::S: if (onBackward) onBackward(true); break;
+        // Driving controls
+        case Key::W:
+            if (onForward) onForward(true);
+            break;
+
+        case Key::S:
+            if (onBackward) onBackward(true);
+            break;
+
         case Key::A:
             if (onLeft) onLeft(true);
-            if (onSelectPrev) onSelectPrev();
+            if (onSelectPrev) onSelectPrev(); // Menu navigation
             break;
+
         case Key::D:
             if (onRight) onRight(true);
-            if (onSelectNext) onSelectNext();
+            if (onSelectNext) onSelectNext(); // Menu navigation
             break;
-        case Key::Q: // cycle camera mode
+
+        // Camera controls
+        case Key::Q:
             if (onCycleCamera) onCycleCamera();
             break;
+
+        // Menu controls
         case Key::C:
             if (onSelectConfirm) onSelectConfirm();
-            break; // confirm selection
-        case Key::R: if (onReset) onReset(); break;
-        default: break;
+            break;
+
+        // Reset car position and velocity
+        case Key::R:
+            if (onReset) onReset();
+            break;
+
+        default:
+            break;
     }
 }
 
 void InputHandler::onKeyReleased(KeyEvent event) {
     switch (event.key) {
-        case Key::W: if (onForward) onForward(false); break;
-        case Key::S: if (onBackward) onBackward(false); break;
-        case Key::A: if (onLeft) onLeft(false); break;
-        case Key::D: if (onRight) onRight(false); break;
-        default: break;
+        // Release driving controls
+        case Key::W:
+            if (onForward) onForward(false);
+            break;
+
+        case Key::S:
+            if (onBackward) onBackward(false);
+            break;
+
+        case Key::A:
+            if (onLeft) onLeft(false);
+            break;
+
+        case Key::D:
+            if (onRight) onRight(false);
+            break;
+
+        default:
+            break;
     }
 }

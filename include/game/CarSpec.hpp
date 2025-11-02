@@ -3,18 +3,27 @@
 #include <string>
 #include <threepp/threepp.hpp>
 
+// CarSpec
+// -------
+// Specification for a car's visual appearance and assets.
+// Contains paths to 3D models and visual properties.
+//
+// Usage:
+//   - Create with default (Aventador) or customize
+//   - Pass to buildCar() to load and construct the car
 struct CarSpec {
+    // Display name
     std::string name{"Lamborghini Aventador"};
 
-    // Visuals and asset
-    threepp::Color color{threepp::Color::red}; // used only for fallback primitives or when MTL is missing
-    float scale{1.0f};
-    std::string modelPath{"assets/cars/aventador/lambobody.obj"}; // body OBJ
+    // Visual properties
+    threepp::Color color{threepp::Color::red}; ///< Fallback color when materials missing
+    float scale{1.0f};                          ///< Uniform scale multiplier
 
-    // Legacy: single wheels file (if provided)
-    std::string wheelsModelPath{};
+    // Car body model (required)
+    std::string modelPath{"assets/cars/aventador/lambobody.obj"};
 
-    // New: split wheels
+    // Wheel models (optional - supports split or unified wheels)
+    std::string wheelsModelPath{};              ///< Legacy: all wheels in one file
     std::string frontWheelsModelPath{"assets/cars/aventador/lambofrontwh.obj"};
     std::string rearWheelsModelPath{"assets/cars/aventador/lamborearwh.obj"};
 };

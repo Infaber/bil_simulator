@@ -1,23 +1,25 @@
-// Lights.cpp
 #include "scene/Lights.hpp"
+
 using namespace threepp;
 
-// createLights
-// Builds a simple lighting rig suitable for an outdoor scene:
-// - Ambient light provides soft fill so shaded sides are visible
-// - Directional light acts as the "sun" casting shadows and highlights
 std::shared_ptr<Group> createLights() {
-    auto group = Group::create();
+    auto lightGroup = Group::create();
 
-    // Base fill to avoid harsh black shadows
-    auto ambient = AmbientLight::create(Color::white, 0.5f);
+    // Ambient light for soft global illumination
+    // Prevents completely black shadows and provides base visibility
+    constexpr float ambientIntensity = 0.5f;
+    auto ambientLight = AmbientLight::create(Color::white, ambientIntensity);
 
-    // Sun/Key light: enable shadows at a slight angle
-    auto sun = DirectionalLight::create(Color::white, 1.0f);
-    sun->position.set(5, 10, 5);
+    // Directional light simulating sunlight
+    // Positioned at an angle for natural outdoor lighting
+    constexpr float sunIntensity = 1.0f;
+    auto sunLight = DirectionalLight::create(Color::white, sunIntensity);
+    sunLight->position.set(5.f, 10.f, 5.f); // Above and to the side
+    sunLight->castShadow = true; // Enable shadow casting
 
-    group->add(ambient);
-    group->add(sun);
+    // Add lights to group
+    lightGroup->add(ambientLight);
+    lightGroup->add(sunLight);
 
-    return group;
+    return lightGroup;
 }

@@ -7,15 +7,30 @@
 
 namespace game {
 
+// BuiltCar
+// --------
+// Result of building a car from a CarSpec.
+// Contains the visual mesh hierarchy and wheel animation data.
 struct BuiltCar {
-    std::shared_ptr<threepp::Group> root; // car root group to add to scene
-    // For each wheel: pivot object to rotate, local axis vector (normalized), and visual radius
+    std::shared_ptr<threepp::Group> root; ///< Car root group (add to scene)
+
+    /// Wheel animation data for each wheel
+    /// Tuple contains: (pivot object, rotation axis, visual radius)
     std::vector<std::tuple<threepp::Object3D*, threepp::Vector3, float>> wheels;
 };
 
-// Build the visual car from spec: loads body/wheels, scales, applies materials,
-// splits dual-wheel meshes, recenters each wheel, and returns the root plus wheel data.
+/// Build a complete car from specification
+///
+/// Process:
+///   1. Load car body and wheel OBJ models
+///   2. Create pivot hierarchy for wheel animation
+///   3. Apply materials and compute normals
+///   4. Auto-scale to target size
+///   5. Setup shadow casting
+///
+/// @param spec Car specification (model paths, scale, color)
+/// @return BuiltCar with root group and wheel data
+/// @throws std::runtime_error if required models are missing
 BuiltCar buildCar(const CarSpec& spec);
 
 } // namespace game
-

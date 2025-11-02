@@ -9,6 +9,10 @@
 #include <unordered_set>
 #include "scene/Environment.hpp" // for EnvironmentConfig
 
+// Forward declarations
+class RoadGenerator;
+class PropPlacer;
+
 // TerrainStreamer
 // ----------------
 // Streams world content (ground tiles, a curved road, buildings, and trees)
@@ -24,6 +28,9 @@ public:
     // Create a streamer bound to the provided scene and using the given config.
     // Nothing is generated until update() is called.
     TerrainStreamer(threepp::Scene& scene, EnvironmentConfig cfg);
+
+    // Destructor must be declared here and defined in .cpp to work with forward-declared unique_ptr members
+    ~TerrainStreamer();
 
     // Update streaming window based on player position (world coordinates).
     // This will ensure a small window of chunks exists around the player
@@ -75,6 +82,10 @@ private:
     std::vector<std::shared_ptr<threepp::MeshPhongMaterial>> buildingMats_;
     std::shared_ptr<threepp::MeshPhongMaterial> sidewalkMat_; // used as curb top
     std::shared_ptr<threepp::MeshPhongMaterial> curbSideMat_; // vertical curb face
+
+    // Generators for specialized content
+    std::unique_ptr<RoadGenerator> roadGen_;
+    std::unique_ptr<PropPlacer> propPlacer_;
 
     // Ensure shared resources are created.
     void initSharedResources();

@@ -1,9 +1,17 @@
 #pragma once
 
 // CarInput
-// ---------
-// Simple digital input state for the car controller.
-// The App toggles these on key press/release; PhysicsWorld consumes them.
+// --------
+// Digital input state for car controls.
+//
+// Used to communicate player input from InputHandler through App to PhysicsWorld.
+// All inputs are binary (pressed/released) for arcade-style driving.
+//
+// Controls:
+//   - forward:  Accelerate (W key)
+//   - backward: Brake/Reverse (S key)
+//   - left:     Turn left (A key)
+//   - right:    Turn right (D key)
 struct CarInput {
     bool forward{false};
     bool backward{false};

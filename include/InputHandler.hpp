@@ -4,27 +4,38 @@
 #include <functional>
 
 // InputHandler
-// -------------
-// Thin adapter between keyboard input (threepp::KeyListener) and the App.
-// Exposes simple callbacks the App can bind to control systems (car, reset, etc.).
-// W/A/S/D drive booleans on press/release; R triggers a one-shot reset.
-// Q: cycle camera mode (TP back/front/FP); C: confirm in selection
+// ------------
+// Keyboard input adapter that translates key events into game actions.
+//
+// Key Bindings:
+//   W - Forward/Accelerate
+//   S - Backward/Brake
+//   A - Turn Left / Menu Previous
+//   D - Turn Right / Menu Next
+//   Q - Cycle Camera Mode
+//   R - Reset Car
+//   C - Confirm Selection
+//
+// Usage:
+//   1. Create InputHandler and register with canvas
+//   2. Bind callback functions for each action
+//   3. Callbacks are invoked automatically on key events
 class InputHandler : public threepp::KeyListener {
 public:
-    // Driving callbacks
-    std::function<void(bool)> onForward;  // true on press, false on release (W)
-    std::function<void(bool)> onBackward; // (S)
-    std::function<void(bool)> onLeft;     // (A)
-    std::function<void(bool)> onRight;    // (D)
-    std::function<void()> onReset;        // one-shot on press (R)
+    // Driving Controls (bool indicates pressed state)
+    std::function<void(bool)> onForward;   ///< W key - accelerate
+    std::function<void(bool)> onBackward;  ///< S key - brake/reverse
+    std::function<void(bool)> onLeft;      ///< A key - turn left
+    std::function<void(bool)> onRight;     ///< D key - turn right
 
-    // Camera controls
-    std::function<void()> onCycleCamera;      // one-shot on press (Q) - cycle modes like Minecraft
+    // Action Controls (one-shot on press)
+    std::function<void()> onReset;         ///< R key - reset car position
+    std::function<void()> onCycleCamera;   ///< Q key - cycle camera modes
 
-    // Selection controls (used when App is in selection mode)
-    std::function<void()> onSelectPrev;   // one-shot (A)
-    std::function<void()> onSelectNext;   // one-shot (D)
-    std::function<void()> onSelectConfirm; // one-shot (C)
+    // Menu/Selection Controls (one-shot on press)
+    std::function<void()> onSelectPrev;    ///< A key - previous menu item
+    std::function<void()> onSelectNext;    ///< D key - next menu item
+    std::function<void()> onSelectConfirm; ///< C key - confirm selection
 
     // threepp::KeyListener
     void onKeyPressed(threepp::KeyEvent event) override;

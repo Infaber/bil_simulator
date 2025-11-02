@@ -1,8 +1,9 @@
 #include "physics/PhysicsWorld.hpp"
+#include "utils/MathUtils.hpp"
+#include "utils/BulletUtils.hpp"
 
 #include <btBulletDynamicsCommon.h>
 #include <threepp/math/Box3.hpp>
-#include <threepp/math/Matrix4.hpp>
 #include <threepp/math/Euler.hpp>
 #include <iostream>
 #include <cmath>
@@ -10,57 +11,55 @@
 
 using namespace threepp;
 
-namespace {
-    bool startsWith(const std::string& s, const char* prefix) {
-        return s.rfind(prefix, 0) == 0;
-    }
-
-    btVector3 toBt(const Vector3& v) { return btVector3(v.x, v.y, v.z); }
-
-    // Extract yaw from a btTransform basis (assuming yaw-pitch-roll order and mostly upright)
-    float yawFromBasis(const btMatrix3x3& m) {
-        // yaw (around Y): atan2(m02, m00) in a XZ forward convention
-        btScalar y = btAtan2(m[0][2], m[2][2]);
-        (void)y;
-        btVector3 fwd = m.getColumn(2); // Z column
-        return std::atan2((float)fwd.x(), (float)fwd.z());
-    }
-}
 
 PhysicsWorld::PhysicsWorld(std::shared_ptr<threepp::Scene> scene, const EnvironmentConfig& cfg)
     : scene_(std::move(scene)), cfg_(cfg) {
+
+    // Initialize Bullet Physics components
     collisionCfg_ = new btDefaultCollisionConfiguration();
     dispatcher_ = new btCollisionDispatcher(collisionCfg_);
     broadphase_ = new btDbvtBroadphase();
     solver_ = new btSequentialImpulseConstraintSolver();
+
+    // Create dynamics world
     world_ = new btDiscreteDynamicsWorld(dispatcher_, broadphase_, solver_, collisionCfg_);
-    world_->setGravity(btVector3(0, -9.81f, 0));
+
+    // Set realistic gravity
+    constexpr float earthGravity = -9.81f;
+    world_->setGravity(btVector3(0, earthGravity, 0));
 }
 
 PhysicsWorld::~PhysicsWorld() {
-    // Remove and delete car body/shape
+    // Clean up car physics
     destroyCar();
-    // ...existing code...
-    for (auto& kv : statics_) {
-        if (kv.second.body) {
-            world_->removeRigidBody(kv.second.body);
-            delete kv.second.body->getMotionState();
-            delete kv.second.body;
+
+    // Clean up all static obstacles
+    for (auto& [meshPtr, entry] : statics_) {
+        if (entry.body) {
+            world_->removeRigidBody(entry.body);
+            delete entry.body->getMotionState();
+            delete entry.body;
         }
-        delete kv.second.shape;
+        delete entry.shape;
     }
     statics_.clear();
 
-    delete world_; world_ = nullptr;
-    delete solver_; solver_ = nullptr;
-    delete broadphase_; broadphase_ = nullptr;
-    delete dispatcher_; dispatcher_ = nullptr;
-    delete collisionCfg_; collisionCfg_ = nullptr;
+    // Clean up Bullet Physics components (order matters!)
+    delete world_;
+    delete solver_;
+    delete broadphase_;
+    delete dispatcher_;
+    delete collisionCfg_;
+
+    world_ = nullptr;
+    solver_ = nullptr;
+    broadphase_ = nullptr;
+    dispatcher_ = nullptr;
+    collisionCfg_ = nullptr;
 }
 
 bool PhysicsWorld::isObstacle(const threepp::Object3D& obj) {
-    const std::string& n = obj.name;
-    return startsWith(n, "OBST_");
+    return utils::startsWith(obj.name, "OBST_");
 }
 
 void PhysicsWorld::computeWorldAABB(threepp::Object3D& obj, threepp::Box3& outBox) {
@@ -68,33 +67,45 @@ void PhysicsWorld::computeWorldAABB(threepp::Object3D& obj, threepp::Box3& outBo
 }
 
 void PhysicsWorld::ensureStaticBody(threepp::Mesh& mesh) {
-    const threepp::Mesh* key = &mesh;
-    if (statics_.find(key) != statics_.end()) return;
+    const threepp::Mesh* meshKey = &mesh;
 
-    // Compute world-space AABB for this mesh
-    threepp::Box3 box; computeWorldAABB(mesh, box);
-    threepp::Vector3 size; box.getSize(size);
-    threepp::Vector3 center; box.getCenter(center);
+    // Skip if already has a physics body
+    if (statics_.find(meshKey) != statics_.end()) return;
 
-    // Avoid degenerate shapes
-    const float hx = std::max(0.05f, size.x * 0.5f);
-    const float hy = std::max(0.05f, size.y * 0.5f);
-    const float hz = std::max(0.05f, size.z * 0.5f);
+    // Calculate world-space bounding box
+    threepp::Box3 boundingBox;
+    computeWorldAABB(mesh, boundingBox);
 
-    auto* shape = new btBoxShape(btVector3(hx, hy, hz));
+    threepp::Vector3 size;
+    boundingBox.getSize(size);
+    threepp::Vector3 center;
+    boundingBox.getCenter(center);
 
-    btTransform tr; tr.setIdentity();
-    tr.setOrigin(btVector3(center.x, center.y, center.z));
+    // Create box collision shape with minimum size to avoid degenerate shapes
+    constexpr float minHalfExtent = 0.05f;
+    const float halfWidth = std::max(minHalfExtent, size.x * 0.5f);
+    const float halfHeight = std::max(minHalfExtent, size.y * 0.5f);
+    const float halfDepth = std::max(minHalfExtent, size.z * 0.5f);
 
-    btDefaultMotionState* motion = new btDefaultMotionState(tr);
-    btRigidBody::btRigidBodyConstructionInfo rbInfo(0.0, motion, shape);
-    btRigidBody* body = new btRigidBody(rbInfo);
-    body->setFriction(0.9f);
-    body->setRestitution(0.0f);
+    auto* collisionShape = new btBoxShape(btVector3(halfWidth, halfHeight, halfDepth));
 
-    world_->addRigidBody(body);
+    // Position at mesh center
+    btTransform transform;
+    transform.setIdentity();
+    transform.setOrigin(btVector3(center.x, center.y, center.z));
 
-    statics_.emplace(key, StaticEntry{key, shape, body});
+    // Create static rigid body (mass = 0)
+    auto* motionState = new btDefaultMotionState(transform);
+    btRigidBody::btRigidBodyConstructionInfo rigidBodyInfo(0.0f, motionState, collisionShape);
+    auto* rigidBody = new btRigidBody(rigidBodyInfo);
+
+    // Set material properties
+    rigidBody->setFriction(0.9f);
+    rigidBody->setRestitution(0.0f);
+
+    world_->addRigidBody(rigidBody);
+
+    statics_.emplace(meshKey, StaticEntry{meshKey, collisionShape, rigidBody});
 }
 
 void PhysicsWorld::pruneMissingStatics(const std::unordered_set<const threepp::Mesh*>& current) {
@@ -141,37 +152,53 @@ void PhysicsWorld::destroyCar() {
 void PhysicsWorld::createCarBodyFromMesh() {
     if (!carMesh_) return;
 
-    // Compute bounds to size the car collision shape
-    threepp::Box3 box; box.setFromObject(*carMesh_);
-    threepp::Vector3 size; box.getSize(size);
-    threepp::Vector3 center; box.getCenter(center);
+    // Calculate car dimensions from visual mesh
+    threepp::Box3 boundingBox;
+    boundingBox.setFromObject(*carMesh_);
 
-    // Use a box shape sized from the mesh; ensure non-degenerate
-    const btVector3 halfExtents(std::max(0.5f, size.x * 0.5f),
-                                std::max(0.3f, size.y * 0.5f),
-                                std::max(1.0f, size.z * 0.5f));
+    threepp::Vector3 meshSize;
+    boundingBox.getSize(meshSize);
+    threepp::Vector3 meshCenter;
+    boundingBox.getCenter(meshCenter);
 
-    carHalfHeight_ = halfExtents.getY();
+    // Create collision shape with minimum sizes to avoid degenerate cases
+    constexpr float minWidth = 0.5f;
+    constexpr float minHeight = 0.3f;
+    constexpr float minLength = 1.0f;
 
+    const btVector3 halfExtents(
+        std::max(minWidth, meshSize.x * 0.5f),
+        std::max(minHeight, meshSize.y * 0.5f),
+        std::max(minLength, meshSize.z * 0.5f)
+    );
+
+    carHalfHeight_ = static_cast<float>(halfExtents.getY());
     carShape_ = new btBoxShape(halfExtents);
 
-    btTransform tr; tr.setIdentity();
-    tr.setOrigin(btVector3(center.x, center.y, center.z));
+    // Initial transform at mesh center
+    btTransform initialTransform;
+    initialTransform.setIdentity();
+    initialTransform.setOrigin(btVector3(meshCenter.x, meshCenter.y, meshCenter.z));
 
-    btVector3 inertia(0,0,0);
-    carShape_->calculateLocalInertia(carMass_, inertia);
+    // Calculate inertia tensor for realistic rotation
+    btVector3 localInertia(0, 0, 0);
+    carShape_->calculateLocalInertia(carMass_, localInertia);
 
-    btDefaultMotionState* motion = new btDefaultMotionState(tr);
-    btRigidBody::btRigidBodyConstructionInfo rbInfo(carMass_, motion, carShape_, inertia);
-    carBody_ = new btRigidBody(rbInfo);
+    // Create dynamic rigid body with mass
+    auto* motionState = new btDefaultMotionState(initialTransform);
+    btRigidBody::btRigidBodyConstructionInfo rigidBodyInfo(carMass_, motionState, carShape_, localInertia);
+    carBody_ = new btRigidBody(rigidBodyInfo);
 
-    // Lock to XZ plane: no Y translation; only yaw rotation
-    carBody_->setLinearFactor(btVector3(1, 0, 1));
-    carBody_->setAngularFactor(btVector3(0, 1, 0));
+    // Constrain to 2D driving (XZ plane movement, Y-axis rotation only)
+    carBody_->setLinearFactor(btVector3(1, 0, 1));  // Move in X and Z only
+    carBody_->setAngularFactor(btVector3(0, 1, 0)); // Rotate around Y-axis only
 
     carBody_->setFriction(1.0f);
     carBody_->setRollingFriction(0.2f);
     carBody_->setRestitution(0.0f);
+
+    // Ensure the car never sleeps; avoids "won't move" when applying input at spawn
+    carBody_->setActivationState(DISABLE_DEACTIVATION);
 
     world_->addRigidBody(carBody_);
 }
@@ -194,70 +221,107 @@ void PhysicsWorld::resetCar() {
     carBody_->setAngularVelocity(btVector3(0,0,0));
 }
 
-void PhysicsWorld::applyInput(const CarInput& input, float dt) {
+void PhysicsWorld::applyInput(const CarInput& input, const float dt) {
     if (!carBody_) return;
 
-    // Read current transform
-    btTransform tr; carBody_->getMotionState()->getWorldTransform(tr);
-    const btMatrix3x3& basis = tr.getBasis();
-    btVector3 forward = basis.getColumn(2); // +Z forward in our render
-    forward.setY(0); forward.normalize();
+    // Keep car body active to respond to input
+    carBody_->activate(true);
 
-    // Current velocity projected on XZ
-    btVector3 vel = carBody_->getLinearVelocity();
-    vel.setY(0);
-    const float speed = (float)vel.dot(forward);
+    // Get car's forward direction in world space
+    btTransform carTransform;
+    carBody_->getMotionState()->getWorldTransform(carTransform);
+    const btMatrix3x3& rotationMatrix = carTransform.getBasis();
 
-    float targetSpeed = speed;
-    if (input.forward) targetSpeed += carAccel_ * dt;
-    else if (input.backward) targetSpeed -= carBrake_ * dt;
-    else {
-        // friction toward 0
-        const float kFric = 10.f;
-        if (targetSpeed > 0) targetSpeed = std::max(0.f, targetSpeed - kFric * dt);
-        else if (targetSpeed < 0) targetSpeed = std::min(0.f, targetSpeed + kFric * dt);
+    btVector3 forwardDirection = rotationMatrix.getColumn(2); // Z-axis is forward
+    forwardDirection.setY(0);
+    forwardDirection.normalize();
+
+    // Calculate current speed along forward direction
+    btVector3 velocity = carBody_->getLinearVelocity();
+    velocity.setY(0); // Ignore vertical component
+    const float currentSpeed = static_cast<float>(velocity.dot(forwardDirection));
+
+    // Apply acceleration, braking, or friction
+    float targetSpeed = currentSpeed;
+
+    if (input.forward) {
+        targetSpeed += carAccel_ * dt;
+    } else if (input.backward) {
+        targetSpeed -= carBrake_ * dt;
+    } else {
+        // Apply friction when no input
+        constexpr float frictionDecel = 10.f;
+        if (targetSpeed > 0.f) {
+            targetSpeed = std::max(0.f, targetSpeed - frictionDecel * dt);
+        } else if (targetSpeed < 0.f) {
+            targetSpeed = std::min(0.f, targetSpeed + frictionDecel * dt);
+        }
     }
-    targetSpeed = std::clamp(targetSpeed, -carMaxSpeed_ * 0.5f, carMaxSpeed_);
 
-    // Build new velocity vector along forward plus keep any lateral drift damped
-    btVector3 newVel = forward * targetSpeed;
-    // Dampen lateral component
-    btVector3 right = basis.getColumn(0); right.setY(0); right.normalize();
-    float lateral = (float)vel.dot(right);
-    newVel += right * (lateral * 0.2f); // small preservation
+    // Clamp to maximum speeds (reverse is slower)
+    constexpr float reverseSpeedFactor = 0.5f;
+    targetSpeed = std::clamp(targetSpeed, -carMaxSpeed_ * reverseSpeedFactor, carMaxSpeed_);
 
-    carBody_->setLinearVelocity(btVector3(newVel.x(), 0, newVel.z()));
+    // Calculate new velocity with lateral drift damping
+    btVector3 newVelocity = forwardDirection * targetSpeed;
 
-    // Turning: angular velocity around Y depending on input and speed fraction
-    float turnFactor = std::min(1.f, std::abs(targetSpeed) / carMaxSpeed_);
+    // Get right direction and preserve small amount of lateral drift for realism
+    btVector3 rightDirection = rotationMatrix.getColumn(0); // X-axis is right
+    rightDirection.setY(0);
+    rightDirection.normalize();
+
+    const float lateralSpeed = static_cast<float>(velocity.dot(rightDirection));
+    constexpr float lateralDampingFactor = 0.2f; // Preserve 20% of lateral drift
+    newVelocity += rightDirection * (lateralSpeed * lateralDampingFactor);
+
+    carBody_->setLinearVelocity(btVector3(newVelocity.x(), 0, newVelocity.z()));
+
+    // Apply steering (angular velocity scales with speed for realistic handling)
+    const float speedFraction = std::min(1.f, std::abs(targetSpeed) / carMaxSpeed_);
     float yawRate = 0.f;
-    if (input.left) yawRate += carTurnRate_ * turnFactor;
-    if (input.right) yawRate -= carTurnRate_ * turnFactor;
+
+    if (input.left) {
+        yawRate += carTurnRate_ * speedFraction;
+    }
+    if (input.right) {
+        yawRate -= carTurnRate_ * speedFraction;
+    }
+
     carBody_->setAngularVelocity(btVector3(0, yawRate, 0));
 }
 
-float PhysicsWorld::heightAt(float x, float z) const {
-    // Road centerline x at z
-    const float xRoad = cfg_.curveAmp * std::sin(cfg_.curveFreq * z);
-    const float lateral = x - xRoad;
-    const float absL = std::abs(lateral);
+float PhysicsWorld::heightAt(const float x, const float z) const {
+    // Calculate road centerline position at this Z coordinate
+    const float roadCenterX = cfg_.curveAmp * std::sin(cfg_.curveFreq * z);
 
-    const float halfRoad = cfg_.roadWidth * 0.5f;
-    const float curbW = std::max(0.0f, cfg_.curbWidth);
-    const float curbH = std::max(0.0f, cfg_.curbHeight);
+    // Calculate lateral distance from road center
+    const float lateralDistance = x - roadCenterX;
+    const float absLateralDistance = std::abs(lateralDistance);
 
-    if (absL <= halfRoad) {
-        // On road
+    // Calculate terrain feature dimensions
+    const float halfRoadWidth = cfg_.roadWidth * 0.5f;
+    const float curbHeight = std::max(0.0f, cfg_.curbHeight);
+
+    // On the road surface (ground level)
+    if (absLateralDistance <= halfRoadWidth) {
         return 0.0f;
     }
-    // On or beyond curb (including sidewalk): curb top height
-    // Optional small smoothing band at road edge to avoid hard pop
-    const float band = 0.05f;
-    if (absL <= halfRoad + band) {
-        const float t = std::clamp((absL - halfRoad) / band, 0.0f, 1.0f);
-        return curbH * t;
+
+    // Smooth transition band at road edge to avoid abrupt height changes
+    constexpr float transitionBand = 0.05f;
+    const float transitionEdge = halfRoadWidth + transitionBand;
+
+    if (absLateralDistance <= transitionEdge) {
+        // Interpolate height smoothly from road to curb
+        const float t = std::clamp(
+            (absLateralDistance - halfRoadWidth) / transitionBand,
+            0.0f, 1.0f
+        );
+        return curbHeight * t;
     }
-    return curbH;
+
+    // On curb or sidewalk (elevated)
+    return curbHeight;
 }
 
 void PhysicsWorld::step(float dt) {
@@ -287,9 +351,8 @@ void PhysicsWorld::step(float dt) {
             const int numContacts = manifold->getNumContacts();
             for (int j = 0; j < numContacts; ++j) {
                 const btManifoldPoint& pt = manifold->getContactPoint(j);
-                if (pt.getDistance() <= 0.02f) { // in contact or slightly penetrating
-                    // Require actual penetration to avoid spurious slowdowns from grazing contacts
-                    if (pt.getDistance() >= 0.0f) continue;
+                // Only process actual penetrating contacts (negative distance means penetration)
+                if (pt.getDistance() < -0.01f) { // clear penetration threshold
                      btVector3 n = pt.m_normalWorldOnB; // points from B -> A
                      // For separation: move A along +n, move B along -n
                      if (b == carBody_) n = -n; // car is B => use -n; car is A => use +n
@@ -297,51 +360,43 @@ void PhysicsWorld::step(float dt) {
                      if (n.length2() > 1e-6) {
                          n.normalize();
                          accumNormal += n;
+                         collided = true;
                      }
-                     collided = true;
                  }
             }
         }
 
         if (collided && knockCooldown_ <= 0.f) {
-            btVector3 backDir(0, 0, 0);
-            if (accumNormal.length2() > 1e-6) {
-                backDir = accumNormal.normalized();
-            } else {
-                // Fallback: opposite of current planar velocity, else opposite forward
-                btVector3 vel = carBody_->getLinearVelocity();
-                vel.setY(0);
-                if (vel.length2() > 1e-6) backDir = -vel.normalized();
-                else {
-                    btTransform tr; carBody_->getMotionState()->getWorldTransform(tr);
-                    btVector3 fwd = tr.getBasis().getColumn(2); fwd.setY(0);
-                    backDir = (-fwd).normalized();
-                }
-            }
+            // Require the contact normal to be roughly opposite of the car's forward (head-on)
+            btTransform trHead; carBody_->getMotionState()->getWorldTransform(trHead);
+            btVector3 fwdHead = trHead.getBasis().getColumn(2); fwdHead.setY(0); if (fwdHead.length2() > 1e-6) fwdHead.normalize();
+            btVector3 nDir = (accumNormal.length2() > 1e-6) ? accumNormal.normalized() : btVector3(0,0,0);
+            const bool headOnContact = (nDir.length2() > 1e-6) ? ((-fwdHead).dot(nDir) > 0.7f) : false;
 
-            // Compute reverse speed based on incoming speed, clamped
+            // Compute current speed
             btVector3 vel = carBody_->getLinearVelocity();
             vel.setY(0);
             float incoming = std::sqrt((float)vel.length2());
 
-            // Ignore tiny bumps to avoid random slowdowns
-            if (incoming >= 0.8f) {
-                float backSpeed = std::clamp(incoming * knockbackFactor_, knockbackMin_, knockbackMax_);
+            // Only apply collision response for significant head-on impacts
+            if (headOnContact && incoming >= 5.0f) {
+                // Remove the velocity component into the obstacle normal (slide along)
+                float into = vel.dot(nDir);
+                if (into > 0.0f) {
+                    btVector3 newVel = vel - nDir * (into * 1.05f); // slight over-cancel prevents sticking
+                    carBody_->setLinearVelocity(btVector3(newVel.x(), 0, newVel.z()));
 
-                // Apply reverse planar velocity and small positional nudge
-                btVector3 newVel = backDir * backSpeed;
-                carBody_->setLinearVelocity(btVector3(newVel.x(), 0, newVel.z()));
+                    // Tiny positional nudge away from obstacle to resolve shallow penetration
+                    btTransform tr; carBody_->getMotionState()->getWorldTransform(tr);
+                    btVector3 pos = tr.getOrigin();
+                    pos += nDir * knockNudge_;
+                    tr.setOrigin(pos);
+                    carBody_->setWorldTransform(tr);
+                    carBody_->getMotionState()->setWorldTransform(tr);
 
-                btTransform tr; carBody_->getMotionState()->getWorldTransform(tr);
-                btVector3 pos = tr.getOrigin();
-                pos += backDir * knockNudge_;
-                tr.setOrigin(pos);
-                carBody_->setWorldTransform(tr);
-                carBody_->getMotionState()->setWorldTransform(tr);
-
-                // Short cooldown to avoid repeated knockbacks while resting against an obstacle
-                knockCooldown_ = 0.35f;
-            }
+                    knockCooldown_ = 0.15f; // brief cooldown to avoid repeated triggers
+                }
+             }
         }
 
         // Adjust Y to follow curb/sidewalk height profile so the car climbs up/down
@@ -362,7 +417,7 @@ void PhysicsWorld::step(float dt) {
         carMesh_->position.set((float)p.x(), (float)p.y(), (float)p.z());
 
         const btMatrix3x3& b = tr.getBasis();
-        float yaw = yawFromBasis(b);
+        float yaw = utils::yawFromBasis(b);
         carMesh_->rotation.y = yaw;
     }
 }

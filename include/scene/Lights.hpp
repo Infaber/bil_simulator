@@ -1,11 +1,14 @@
-// Lights.hpp
 #pragma once
 #include "threepp/threepp.hpp"
 
-// createLights
-// -------------
-// Returns a small lighting rig as a Group containing:
-// - AmbientLight for base illumination
-// - DirectionalLight ("sun") as the main key light
-// Caller owns the returned Group and can add it to the scene.
+/// Create standard lighting setup for outdoor driving scene
+///
+/// Returns a group containing:
+///   - Ambient light: Soft global illumination (intensity 0.5)
+///   - Directional light: Sunlight with shadow casting (intensity 1.0)
+///
+/// The directional light is positioned at (5, 10, 5) for natural
+/// outdoor lighting with realistic shadows.
+///
+/// @return Group containing all lights (add to scene)
 std::shared_ptr<threepp::Group> createLights();
