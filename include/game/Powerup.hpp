@@ -16,11 +16,12 @@ enum class PowerupType {
 struct PowerupItem {
     PowerupType type;
     threepp::Vector3 position;
-    std::shared_ptr<threepp::Mesh> mesh;
+    std::shared_ptr<threepp::Object3D> mesh; // was Mesh; use Object3D to allow Group/OBJ
     float rotationSpeed{3.0f};     // Faster rotation
     float bobHeight{0.6f};          // Higher bobbing (more visible)
     float bobSpeed{2.5f};           // Faster bobbing
     float initialY{0.0f};
+    float animTime{0.0f};           // per-item animation time
     bool collected{false};
 };
 
@@ -35,7 +36,7 @@ struct HeldPowerup {
 // Powerup configuration
 struct PowerupConfig {
     // SpeedBoost
-    float speedBoostMultiplier{1.5f};
+    float speedBoostMultiplier{2.0f};
     float speedBoostDuration{3.0f};
 
     // Shield
@@ -48,4 +49,3 @@ struct PowerupConfig {
     float nitroForce{50.0f};
     float nitroDuration{1.5f};
 };
-

@@ -1,6 +1,5 @@
 #pragma once
 #include <threepp/threepp.hpp>
-#include <memory>
 
 // EnvironmentConfig
 // -----------------
@@ -34,4 +33,15 @@ struct EnvironmentConfig {
     // Tree Placement
     bool addTrees = true;           ///< Enable tree generation
     int treeCount = 300;            ///< Target tree density across world
+
+    // Tree Asset Sizing (applies to external OBJ prefab trees)
+    float treeTargetHeight = 16.f;  ///< Desired average tree height in world units
+
+    // Building Asset Sizing (applies to external OBJ prefab buildings)
+    float buildingTargetHeight = 18.f; ///< Desired average building height
+
+    // Grass scatter (small decorative strands)
+    bool addGrass = true;                 ///< Enable scattering grass strand meshes
+    int grassStrandsPerChunk = 35;        ///< Approx strands per chunk (perf-sensitive)
+    float grassTargetHeight = 1.2f;       ///< Desired average strand height in world units
 };

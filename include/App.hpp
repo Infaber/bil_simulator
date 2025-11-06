@@ -13,6 +13,7 @@ class TerrainStreamer;
 struct CarSpec;
 class Sky;
 class WheelAnimator;
+class LineFollowerMode;
 
 // App
 // ---
@@ -68,6 +69,7 @@ private:
     std::unique_ptr<WheelAnimator> wheelAnimator_;
     std::unique_ptr<Sky> sky_;
     std::unique_ptr<class PowerupManager> powerupManager_;
+    std::unique_ptr<LineFollowerMode> lineFollower_;
 
     // Update tracking
     int indexFrameCounter_{0};

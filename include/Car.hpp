@@ -12,9 +12,11 @@
 //   - backward: Brake/Reverse (S key)
 //   - left:     Turn left (A key)
 //   - right:    Turn right (D key)
+//   - drift:    Drift/Handbrake (Shift or X)
 struct CarInput {
     bool forward{false};
     bool backward{false};
     bool left{false};
     bool right{false};
+    bool drift{false};
 };

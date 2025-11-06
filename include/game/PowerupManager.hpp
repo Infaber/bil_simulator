@@ -80,11 +80,11 @@ private:
     std::mt19937 rng_;
 
     // Visual indicator for held powerup
-    std::shared_ptr<threepp::Mesh> heldPowerupMesh_;
+    std::shared_ptr<threepp::Object3D> heldPowerupMesh_;
     float heldPowerupBobTime_{0.0f};
 
     // Powerup appearance
-    std::shared_ptr<threepp::Mesh> createPowerupMesh(PowerupType type);
+    std::shared_ptr<threepp::Object3D> createPowerupMesh(PowerupType type);
     threepp::Color getPowerupColor(PowerupType type) const;
 
     // Collection
@@ -94,4 +94,3 @@ private:
     // Activation
     void startPowerupEffect(PowerupType type);
 };
-

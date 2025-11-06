@@ -2,6 +2,7 @@
 #include "game/CarBuilder.hpp"
 #include "game/PowerupManager.hpp"
 #include "game/Powerup.hpp"
+#include "game/LineFollowerMode.hpp"
 #include "scene/Lights.hpp"
 #include "scene/CameraController.hpp"
 #include "scene/WheelAnimator.hpp"
@@ -20,15 +21,11 @@ App::App()
       scene_(Scene::create()),
       camera_(PerspectiveCamera::create(60, canvas_.aspect(), 0.1, 1500)) {
 
-    std::cout << "[App] Initializing Bilsimulator...\n";
-
     // Enable shadow mapping for realistic lighting
     renderer_.shadowMap().enabled = true;
-    std::cout << "[App] Renderer initialized with shadows\n";
 
     // Setup scene, physics, and environment
     setupScene();
-    std::cout << "[App] Scene configured\n";
 
     // Setup input handling
     inputHandler_ = std::make_shared<InputHandler>();
@@ -47,6 +44,9 @@ App::App()
     inputHandler_->onRight = [this](bool pressed) {
         input_.right = pressed;
     };
+    inputHandler_->onDrift = [this](bool pressed) {
+        input_.drift = pressed;
+    };
     inputHandler_->onReset = [this]() {
         if (physics_) physics_->resetCar();
     };
@@ -55,6 +55,11 @@ App::App()
     };
     inputHandler_->onUsePowerup = [this]() {
         if (powerupManager_) powerupManager_->activateHeldPowerup();
+    };
+    inputHandler_->onToggleLineFollower = [this]() {
+        if (lineFollower_) {
+            lineFollower_->setEnabled(!lineFollower_->isEnabled());
+        }
     };
 
     // Handle window resize
@@ -66,7 +71,6 @@ App::App()
 
     // Load default car and begin
     loadDefaultCar();
-    std::cout << "[App] Default car loaded. Ready to drive!\n";
 }
 
 App::~App() = default;
@@ -83,6 +87,9 @@ void App::setupScene() {
     envCfg_.curveFreq = 0.015f;
     envCfg_.roadSegment = 8.f;
 
+    // Trees: target average prefab height (tweak as needed)
+    envCfg_.treeTargetHeight = 12.f;
+
     // Enable buildings
     envCfg_.addBuildings = true;
     envCfg_.minBuildingsPerCell = 1;
@@ -93,6 +100,7 @@ void App::setupScene() {
     streamer_ = std::make_unique<TerrainStreamer>(*scene_, envCfg_);
     physics_ = std::make_unique<PhysicsWorld>(scene_, envCfg_);
     powerupManager_ = std::make_unique<PowerupManager>(*scene_);
+    lineFollower_ = std::make_unique<LineFollowerMode>(camera_, renderer_);
 
     auto lights = createLights();
     scene_->add(lights);
@@ -102,7 +110,6 @@ void App::setupScene() {
 #define PROJECT_SOURCE_DIR ""
 #endif
     const std::string skyPath = std::string(PROJECT_SOURCE_DIR) + "/assets/sky/skyc.png";
-    std::cout << "[App] Initializing sky: " << skyPath << std::endl;
     sky_->init(skyPath);
 }
 
@@ -128,34 +135,50 @@ void App::createCarFromSpec(const CarSpec& spec) {
     // Remove previous mesh if any
     if (carMesh_ && carMesh_->parent) carMesh_->parent->remove(*carMesh_);
 
-    std::cout << "[App] Building car: " << spec.name << std::endl;
     const game::BuiltCar built = game::buildCar(spec);
     carMesh_ = built.root;
     if (carMesh_) {
         scene_->add(carMesh_);
-        Box3 bx; bx.setFromObject(*carMesh_); Vector3 size; bx.getSize(size);
-        std::cout << "[App] Car mesh added. Bounds size: (" << size.x << ", " << size.y << ", " << size.z << ")" << std::endl;
-    } else {
-        std::cout << "[App] Car mesh is null (fallback?)" << std::endl;
     }
 
     // Setup wheel animation
     if (!wheelAnimator_) wheelAnimator_ = std::make_unique<WheelAnimator>();
     wheelAnimator_->setWheels(built.wheels);
-    std::cout << "[App] Wheels: " << wheelAnimator_->wheelCount() << std::endl;
 }
 
 void App::run() {
     Clock clock;
-    std::cout << "[App] Entering main loop" << std::endl;
     canvas_.animate([&] {
         try {
             float dt = clock.getDelta();
 
+            // Line follower mode (override manual input if enabled)
+            CarInput effectiveInput = input_;
+            if (lineFollower_ && lineFollower_->isEnabled()) {
+                auto autoInput = lineFollower_->update();
+                if (autoInput.valid) {
+                    // Override with autonomous driving inputs
+                    effectiveInput.forward = autoInput.throttle > 0.1f;
+                    effectiveInput.backward = autoInput.brake > 0.1f;
+
+                    // Convert analog steering (-1 to 1) to boolean left/right
+                    const float steerThreshold = 0.01f; // Even lower threshold
+                    effectiveInput.left = autoInput.steer < -steerThreshold;
+                    effectiveInput.right = autoInput.steer > steerThreshold;
+
+                    // Debug steering conversion
+                    static int steerDbg = 0;
+                    if ((steerDbg++ % 60) == 0) {
+                        printf("[App] Steer=%.4f L=%d R=%d Fwd=%d\n",
+                               autoInput.steer, effectiveInput.left, effectiveInput.right, effectiveInput.forward);
+                    }
+                }
+            }
+
             // Physics
             if (physics_) {
                 if ((++indexFrameCounter_ % 10) == 0) physics_->updateIndex();
-                physics_->applyInput(input_, dt);
+                physics_->applyInput(effectiveInput, dt);
                 physics_->step(dt);
             }
 
@@ -165,7 +188,7 @@ void App::run() {
 
             // Animate wheels
             if (wheelAnimator_ && carMesh_) {
-                wheelAnimator_->update(carMesh_->position, carMesh_->rotation.y, input_, dt);
+                wheelAnimator_->update(carMesh_->position, carMesh_->rotation.y, effectiveInput, dt);
             }
 
             // Update powerups
@@ -177,19 +200,8 @@ void App::run() {
                 const bool isJumpActive = activePowerup.has_value() &&
                                          activePowerup->type == PowerupType::Jump;
 
-                std::cout << "[App DEBUG] wasJumpActive=" << wasJumpActive
-                          << " isJumpActive=" << isJumpActive
-                          << " hasActivePowerup=" << activePowerup.has_value();
-                if (activePowerup.has_value()) {
-                    std::cout << " type=" << static_cast<int>(activePowerup->type)
-                              << " remainingTime=" << activePowerup->remainingTime;
-                }
-                std::cout << std::endl;
-
                 if (isJumpActive && !wasJumpActive && physics_) {
-                    std::cout << "[App] *** JUMP DETECTED! APPLYING FORCE NOW! ***\n";
                     physics_->applyJumpForce(powerupManager_->getConfig().jumpForce);
-                    std::cout << "[App] Jump force application complete\n";
                 }
                 wasJumpActive = isJumpActive;
 

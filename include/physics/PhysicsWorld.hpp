@@ -79,6 +79,10 @@ private:
     btSequentialImpulseConstraintSolver* solver_{};
     btDiscreteDynamicsWorld* world_{};
 
+    // Static ground (for raycast suspension)
+    btCollisionShape* groundShape_{};
+    btRigidBody* groundBody_{};
+
     // Static obstacle bookkeeping (by Mesh* address)
     struct StaticEntry {
         const threepp::Mesh* mesh{}; // non-owning
@@ -93,33 +97,47 @@ private:
     btRigidBody* carBody_{};
     float carHalfHeight_{0.5f};
 
-    // Tuning parameters
+    // Car tuning parameters
     float carMass_{1200.f};
     float carMaxSpeed_{40.f};
     float carAccel_{50.f};
     float carBrake_{30.f};
-    float carTurnRate_{2.0f}; // rad/s at full speed
+    float carTurnRate_{2.0f};
 
-    // Knockback behavior on collision
-    float knockbackFactor_{0.35f};
-    float knockbackMin_{1.2f};
-    float knockbackMax_{7.0f};
-    float knockNudge_{0.06f};
+    // Collision cooldown timer
     float knockCooldown_{0.f};
 
     // Powerup integration
     class PowerupManager* powerupManager_{nullptr};
 
+    // Simple raycast suspension (visual tilt)
+    struct WheelRay {
+        threepp::Vector3 localPos{0,0,0};
+        float radius{0.35f};
+        float restLength{0.35f};
+        float compression{0.0f};
+    };
+    WheelRay wheels_[4]{}; // FL, FR, RL, RR
+    bool wheelsInit_{false};
+
+    // Cache last input/speed for braking pitch
+    CarInput lastInput_{};
+    float lastLongSpeed_{0.f};
+    float driftBlend_{0.f}; // 0..1, smoothed drift intensity
+
     // Helpers
     static bool isObstacle(const threepp::Object3D& obj);
-    static void computeWorldAABB(threepp::Object3D& obj, threepp::Box3& outBox);
     void ensureStaticBody(threepp::Mesh& mesh);
     void pruneMissingStatics(const std::unordered_set<const threepp::Mesh*>& current);
 
     // Car helpers
     void destroyCar();
     void createCarBodyFromMesh();
+    void setupWheelRaysFromBounds();
 
     // Height profile helpers
     float heightAt(float x, float z) const;
+
+    // Suspension helpers
+    void updateSuspensionTilt(float dt);
 };

@@ -15,6 +15,7 @@
 //   Q - Cycle Camera Mode
 //   R - Reset Car
 //   C - Confirm Selection
+//   X or Shift - Drift/Handbrake (hold)
 //
 // Usage:
 //   1. Create InputHandler and register with canvas
@@ -27,11 +28,13 @@ public:
     std::function<void(bool)> onBackward;  ///< S key - brake/reverse
     std::function<void(bool)> onLeft;      ///< A key - turn left
     std::function<void(bool)> onRight;     ///< D key - turn right
+    std::function<void(bool)> onDrift;     ///< X key or Shift mod - drift/handbrake (hold)
 
     // Action Controls (one-shot on press)
     std::function<void()> onReset;         ///< R key - reset car position
     std::function<void()> onCycleCamera;   ///< Q key - cycle camera modes
     std::function<void()> onUsePowerup;    ///< SPACE key - activate held powerup
+    std::function<void()> onToggleLineFollower; ///< L key - toggle autonomous driving
 
     // Menu/Selection Controls (one-shot on press)
     std::function<void()> onSelectPrev;    ///< A key - previous menu item

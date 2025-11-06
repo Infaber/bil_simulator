@@ -56,5 +56,12 @@ private:
     );
 
     std::vector<threepp::Vector3> computeTangents(const std::vector<threepp::Vector3>& centers);
+
+    // Create dashed lane markings along the centerline
+    void createLaneMarkings(
+        threepp::Group& parent,
+        const std::vector<threepp::Vector3>& centerline,
+        float roadHeight
+    );
 };
 

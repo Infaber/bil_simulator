@@ -55,6 +55,7 @@ add_executable(threepp_bib
         src/game/CarCatalog.cpp
         src/game/CarBuilder.cpp
         src/game/PowerupManager.cpp
+        src/game/LineFollowerMode.cpp
         src/physics/PhysicsWorld.cpp
 )
 
@@ -70,6 +71,8 @@ target_include_directories(threepp_bib
         ${CMAKE_CURRENT_SOURCE_DIR}/src
         PRIVATE
         ${bullet_SOURCE_DIR}/src
+        ${CMAKE_BINARY_DIR}/_deps/threepp-src/src/external
+        ${CMAKE_BINARY_DIR}/_deps/threepp-src/src/external/glfw/include
 )
 
 # Link core libs
@@ -79,6 +82,7 @@ target_link_libraries(threepp_bib
         BulletDynamics
         BulletCollision
         LinearMath
+        opengl32  # Windows OpenGL library for glGetIntegerv, glReadPixels, etc.
 )
 
 # --- OpenCV from GitHub (FetchContent) ---
@@ -127,6 +131,7 @@ if(DEFINED opencv_SOURCE_DIR AND DEFINED opencv_BINARY_DIR)
         ${opencv_SOURCE_DIR}/modules/imgproc/include
         ${opencv_SOURCE_DIR}/modules/imgcodecs/include
         ${opencv_BINARY_DIR}
+        ${CMAKE_BINARY_DIR}  # For opencv_modules.hpp generated in root build dir
     )
 endif()
 

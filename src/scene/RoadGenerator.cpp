@@ -126,6 +126,9 @@ void RoadGenerator::generateRoad(
     auto road = createRoadRibbon(centerline, roadWidth, materials_.road);
     if (road) parent.add(road);
 
+    // Add lane markings (dashed white lines in the center)
+    createLaneMarkings(parent, centerline, 0.01f);
+
     // Early return if no curbs/sidewalks
     if (curbWidth < 0.05f && sidewalkWidth < 0.05f) return;
 
@@ -182,6 +185,109 @@ void RoadGenerator::generateRoad(
         auto rightSW = createRoadRibbon(rightSidewalk, sidewalkWidth, materials_.sidewalk);
         if (leftSW) parent.add(leftSW);
         if (rightSW) parent.add(rightSW);
+    }
+}
+
+void RoadGenerator::createLaneMarkings(
+    Group& parent,
+    const std::vector<Vector3>& centerline,
+    float roadHeight) {
+
+    if (centerline.size() < 2) return;
+
+    // Configuration for dashed lane markings
+    const float dashLength = 3.0f;      // Length of each dash
+    const float gapLength = 2.0f;       // Gap between dashes
+    const float markingWidth = 0.2f;    // Width of the lane marking (made wider)
+    const float halfWidth = markingWidth * 0.5f;
+    const float heightOffset = 0.02f;   // Offset above road to prevent z-fighting
+
+    // Create white emissive material for lane markings
+    auto markingMaterial = MeshPhongMaterial::create();
+    markingMaterial->color = Color(1.0f, 1.0f, 1.0f); // White
+    markingMaterial->emissive = Color(0.9f, 0.9f, 0.9f); // Bright emissive white
+    markingMaterial->emissiveIntensity = 0.5f;
+    markingMaterial->shininess = 50;
+    markingMaterial->side = Side::Double; // Render both sides
+    markingMaterial->depthTest = true;
+    markingMaterial->depthWrite = true;
+
+    auto tangents = computeTangents(centerline);
+
+    std::vector<float> positions, normals, uvs;
+    bool inDash = true;
+    float dashProgress = 0.0f;
+
+    for (size_t i = 0; i + 1 < centerline.size(); ++i) {
+        const Vector3& c0 = centerline[i];
+        const Vector3& c1 = centerline[i + 1];
+        const float segmentLength = (c1 - c0).length();
+
+        const Vector3 p0 = utils::perpendicular2D(tangents[i]);
+        const Vector3 p1 = utils::perpendicular2D(tangents[i + 1]);
+
+        // Traverse this segment and create dashes
+        float traveled = 0.0f;
+        while (traveled < segmentLength) {
+            float remainingInSegment = segmentLength - traveled;
+            float currentCycleLength = inDash ? dashLength : gapLength;
+            float remainingInCycle = currentCycleLength - dashProgress;
+            float stepDistance = std::min(remainingInSegment, remainingInCycle);
+
+            // Interpolate positions along the segment
+            float t0 = traveled / segmentLength;
+            float t1 = (traveled + stepDistance) / segmentLength;
+
+            Vector3 pos0 = c0 * (1.0f - t0) + c1 * t0;
+            Vector3 pos1 = c0 * (1.0f - t1) + c1 * t1;
+            Vector3 perp0 = p0 * (1.0f - t0) + p1 * t0;
+            Vector3 perp1 = p0 * (1.0f - t1) + p1 * t1;
+
+            // Add height offset above the road surface
+            pos0.y += heightOffset;
+            pos1.y += heightOffset;
+
+            // Only create geometry if we're in a dash (not a gap)
+            if (inDash) {
+                Vector3 L0 = pos0 + perp0 * halfWidth;
+                Vector3 R0 = pos0 - perp0 * halfWidth;
+                Vector3 L1 = pos1 + perp1 * halfWidth;
+                Vector3 R1 = pos1 - perp1 * halfWidth;
+
+                // Create two triangles for this dash segment
+                auto pushTri = [&](const Vector3& a, const Vector3& b, const Vector3& c) {
+                    positions.insert(positions.end(), {a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z});
+                    normals.insert(normals.end(), {0, 1, 0, 0, 1, 0, 0, 1, 0});
+                    uvs.insert(uvs.end(), {0, 0, 0, 1, 1, 1});
+                };
+
+                pushTri(L0, L1, R1);
+                pushTri(L0, R1, R0);
+            }
+
+            // Update progress
+            traveled += stepDistance;
+            dashProgress += stepDistance;
+
+            // Check if we completed this dash/gap cycle
+            if (dashProgress >= currentCycleLength) {
+                inDash = !inDash;
+                dashProgress = 0.0f;
+            }
+        }
+    }
+
+    // Create the mesh if we have any geometry
+    if (!positions.empty()) {
+        auto geom = std::make_shared<BufferGeometry>();
+        geom->setAttribute("position", FloatBufferAttribute::create(positions, 3));
+        geom->setAttribute("normal", FloatBufferAttribute::create(normals, 3));
+        geom->setAttribute("uv", FloatBufferAttribute::create(uvs, 2));
+
+        auto mesh = Mesh::create(geom, markingMaterial);
+        mesh->receiveShadow = false;
+        mesh->castShadow = false;
+        parent.add(mesh);
     }
 }
 
