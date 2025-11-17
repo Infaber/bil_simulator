@@ -14,6 +14,15 @@ struct CarSpec;
 class Sky;
 class WheelAnimator;
 class LineFollowerMode;
+class EngineAudio;
+
+// Audio availability: use unified Audio.hpp header
+#if __has_include(<threepp/audio/Audio.hpp>)
+#include <threepp/audio/Audio.hpp>
+#define THREEPP_AUDIO_AVAILABLE 1
+#else
+#define THREEPP_AUDIO_AVAILABLE 0
+#endif
 
 // App
 // ---
@@ -70,6 +79,11 @@ private:
     std::unique_ptr<Sky> sky_;
     std::unique_ptr<class PowerupManager> powerupManager_;
     std::unique_ptr<LineFollowerMode> lineFollower_;
+
+#if THREEPP_AUDIO_AVAILABLE
+    std::shared_ptr<threepp::AudioListener> audioListener_;
+    std::unique_ptr<EngineAudio> engineAudio_;
+#endif
 
     // Update tracking
     int indexFrameCounter_{0};

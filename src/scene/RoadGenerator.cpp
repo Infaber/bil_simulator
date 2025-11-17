@@ -1,6 +1,36 @@
 #include "scene/RoadGenerator.hpp"
-#include "utils/MathUtils.hpp"
-#include <algorithm>
+#include <string>
+#include <threepp/math/Vector3.hpp>
+
+// Local copies of the small math helpers previously provided by utils/MathUtils.hpp.
+// Keeping them local so we can remove the shared header safely.
+namespace {
+    inline threepp::Vector3 perpendicular2D(const threepp::Vector3& tangent) {
+        threepp::Vector3 perpendicular(-tangent.z, 0, tangent.x);
+        perpendicular.normalize();
+        return perpendicular;
+    }
+
+    inline threepp::Vector3 computeTangent(const threepp::Vector3* points, size_t count, size_t index) {
+        threepp::Vector3 tangent;
+        if (count < 2) return threepp::Vector3(1.f, 0.f, 0.f);
+
+        if (index == 0) {
+            tangent = points[1] - points[0];
+        } else if (index == count - 1) {
+            tangent = points[index] - points[index - 1];
+        } else {
+            tangent = points[index + 1] - points[index - 1];
+        }
+
+        tangent.y = 0.f;
+        if (tangent.length() < 1e-5f) {
+            tangent.set(1.f, 0.f, 0.f);
+        }
+        tangent.normalize();
+        return tangent;
+    }
+} // anonymous namespace
 
 using namespace threepp;
 
@@ -10,7 +40,7 @@ RoadGenerator::RoadGenerator(RoadMaterials materials)
 std::vector<Vector3> RoadGenerator::computeTangents(const std::vector<Vector3>& centers) {
     std::vector<Vector3> tangents(centers.size());
     for (size_t i = 0; i < centers.size(); ++i) {
-        tangents[i] = utils::computeTangent(centers.data(), centers.size(), i);
+        tangents[i] = computeTangent(centers.data(), centers.size(), i);
     }
     return tangents;
 }
@@ -31,8 +61,8 @@ std::shared_ptr<Mesh> RoadGenerator::createRoadRibbon(
     for (size_t i = 0; i + 1 < centers.size(); ++i) {
         const Vector3& c0 = centers[i];
         const Vector3& c1 = centers[i + 1];
-        const Vector3 p0 = utils::perpendicular2D(tangents[i]) * half;
-        const Vector3 p1 = utils::perpendicular2D(tangents[i + 1]) * half;
+        const Vector3 p0 = perpendicular2D(tangents[i]) * half;
+        const Vector3 p1 = perpendicular2D(tangents[i + 1]) * half;
 
         const Vector3 L0 = c0 + p0;
         const Vector3 R0 = c0 - p0;
@@ -96,7 +126,7 @@ std::shared_ptr<Mesh> RoadGenerator::createVerticalWall(
             uvs.insert(uvs.end(), {ua, va, ub, vb, uc, vc});
         };
 
-        Vector3 n = utils::perpendicular2D(tangents[i]) * static_cast<float>(sideSign);
+        Vector3 n = perpendicular2D(tangents[i]) * static_cast<float>(sideSign);
 
         pushTri(top0, bot0, bot1, n, 0.f, v0, 0.f, v1, 1.f, v1);
         pushTri(top0, bot1, top1, n, 0.f, v0, 1.f, v1, 1.f, v0);
@@ -142,7 +172,7 @@ void RoadGenerator::generateRoad(
     std::vector<Vector3> leftSidewalk, rightSidewalk;
 
     for (size_t i = 0; i < centerline.size(); ++i) {
-        Vector3 p = utils::perpendicular2D(tangents[i]);
+        Vector3 p = perpendicular2D(tangents[i]);
 
         // Inner road edge
         Vector3 li = centerline[i] + p * halfRoad; li.y = 0.0f;
@@ -223,8 +253,8 @@ void RoadGenerator::createLaneMarkings(
         const Vector3& c1 = centerline[i + 1];
         const float segmentLength = (c1 - c0).length();
 
-        const Vector3 p0 = utils::perpendicular2D(tangents[i]);
-        const Vector3 p1 = utils::perpendicular2D(tangents[i + 1]);
+        const Vector3 p0 = perpendicular2D(tangents[i]);
+        const Vector3 p1 = perpendicular2D(tangents[i + 1]);
 
         // Traverse this segment and create dashes
         float traveled = 0.0f;
@@ -290,4 +320,3 @@ void RoadGenerator::createLaneMarkings(
         parent.add(mesh);
     }
 }
-

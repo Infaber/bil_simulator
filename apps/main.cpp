@@ -17,6 +17,8 @@
 #include "App.hpp"
 #include <iostream>
 
+using namespace threepp;
+
 int main() {
     try {
         std::cout << "=================================\n";

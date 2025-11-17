@@ -11,7 +11,7 @@ set(THREEPP_BUILD_EXAMPLES OFF)
 FetchContent_Declare(
         threepp
         GIT_REPOSITORY https://github.com/markaren/threepp.git
-        GIT_TAG ada259b72435e380c8e3def429fc8001233b1a8f
+        GIT_TAG 619cdaacc2e7dc6ea709d8c7f482e2994af7349d
 )
 FetchContent_MakeAvailable(threepp)
 
@@ -46,13 +46,13 @@ add_executable(threepp_bib
         apps/main.cpp
         src/App.cpp
         src/InputHandler.cpp
+        src/EngineAudio.cpp
         src/scene/Lights.cpp
         src/scene/TerrainStreamer.cpp
         src/scene/RoadGenerator.cpp
         src/scene/PropPlacer.cpp
         src/scene/WheelAnimator.cpp
         src/scene/Sky.cpp
-        src/game/CarCatalog.cpp
         src/game/CarBuilder.cpp
         src/game/PowerupManager.cpp
         src/game/LineFollowerMode.cpp
@@ -82,7 +82,7 @@ target_link_libraries(threepp_bib
         BulletDynamics
         BulletCollision
         LinearMath
-        opengl32  # Windows OpenGL library for glGetIntegerv, glReadPixels, etc.
+        opengl32
 )
 
 # --- OpenCV from GitHub (FetchContent) ---

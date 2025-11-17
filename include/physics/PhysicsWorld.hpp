@@ -3,6 +3,7 @@
 #include <memory>
 #include <unordered_map>
 #include <unordered_set>
+#include <functional>
 #include <threepp/threepp.hpp>
 #include "Car.hpp"
 #include "scene/Environment.hpp"
@@ -68,6 +69,10 @@ public:
     /// @param force Upward force to apply
     void applyJumpForce(float force);
 
+    /// Set callback for collision events (e.g., for crash sounds)
+    /// @param callback Function called when car collides with obstacle
+    void setCollisionCallback(std::function<void()> callback) { onCollision_ = std::move(callback); }
+
 private:
     std::shared_ptr<threepp::Scene> scene_;
     EnvironmentConfig cfg_{};
@@ -120,10 +125,12 @@ private:
     WheelRay wheels_[4]{}; // FL, FR, RL, RR
     bool wheelsInit_{false};
 
-    // Cache last input/speed for braking pitch
+    // Cache last input/speed for visual tilt
     CarInput lastInput_{};
     float lastLongSpeed_{0.f};
-    float driftBlend_{0.f}; // 0..1, smoothed drift intensity
+
+    // Collision callback (for sound effects)
+    std::function<void()> onCollision_;
 
     // Helpers
     static bool isObstacle(const threepp::Object3D& obj);
@@ -135,9 +142,10 @@ private:
     void createCarBodyFromMesh();
     void setupWheelRaysFromBounds();
 
-    // Height profile helpers
+    // Physics helpers
     float heightAt(float x, float z) const;
-
-    // Suspension helpers
+    void handleCollisions();
+    void adjustCarHeight(float dt);
+    void syncCarVisuals(float dt);
     void updateSuspensionTilt(float dt);
 };
