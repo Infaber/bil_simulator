@@ -79,6 +79,7 @@ private:
     std::unique_ptr<Sky> sky_;
     std::unique_ptr<class PowerupManager> powerupManager_;
     std::unique_ptr<LineFollowerMode> lineFollower_;
+    std::shared_ptr<threepp::Group> lights_; // dynamic lights group
 
 #if THREEPP_AUDIO_AVAILABLE
     std::shared_ptr<threepp::AudioListener> audioListener_;

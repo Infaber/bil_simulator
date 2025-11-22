@@ -2,24 +2,58 @@
 
 using namespace threepp;
 
+// Single moving sun offset relative to car to keep ground & road lit uniformly
+namespace { const Vector3 kSunOffset(40.f, 80.f, 40.f); }
+
 std::shared_ptr<Group> createLights() {
-    auto lightGroup = Group::create();
+    auto g = Group::create();
 
-    // Ambient light for soft global illumination
-    // Prevents completely black shadows and provides base visibility
-    constexpr float ambientIntensity = 0.5f;
-    auto ambientLight = AmbientLight::create(Color::white, ambientIntensity);
+    auto ambient = AmbientLight::create(Color::white, 0.5f);
+    g->add(ambient);
 
-    // Directional light simulating sunlight
-    // Positioned at an angle for natural outdoor lighting
-    constexpr float sunIntensity = 1.0f;
-    auto sunLight = DirectionalLight::create(Color::white, sunIntensity);
-    sunLight->position.set(5.f, 10.f, 5.f); // Above and to the side
-    sunLight->castShadow = true; // Enable shadow casting
+    auto sun = DirectionalLight::create(Color::white, 1.0f);
+    sun->position.set(kSunOffset.x, kSunOffset.y, kSunOffset.z); // initial (car assumed at origin)
+    sun->castShadow = true;
 
-    // Add lights to group
-    lightGroup->add(ambientLight);
-    lightGroup->add(sunLight);
+    if (sun->shadow && sun->shadow->camera) {
+        if (auto* ortho = dynamic_cast<OrthographicCamera*>(sun->shadow->camera.get())) {
+            // Frustum sized to keep nearby streamed chunks lit & shadowed
+            ortho->left = -70.f; ortho->right = 70.f;
+            ortho->top = 90.f;  ortho->bottom = -30.f;
+            sun->shadow->mapSize.set(1536, 1536);
+            sun->shadow->bias = -0.0002f;
+            ortho->updateProjectionMatrix();
+        }
+    }
 
-    return lightGroup;
+    sun->lookAt(Vector3(0,0,0));
+    g->add(sun);
+    return g;
+}
+
+void updateSunLight(std::shared_ptr<Group>& lights, const Vector3& carPos) {
+    if (!lights) return;
+    DirectionalLight* sun = nullptr;
+    for (auto* child : lights->children) {
+        sun = dynamic_cast<DirectionalLight*>(child);
+        if (sun) break;
+    }
+    if (!sun) return;
+
+    // Move light with car maintaining diagonal offset
+    sun->position.set(carPos.x + kSunOffset.x, carPos.y + kSunOffset.y, carPos.z + kSunOffset.z);
+
+    // Update target (using helper object) to match car for consistent direction
+    Object3D* targetObj = nullptr;
+    for (auto* child : lights->children) if (child->name == "SUN_TARGET") { targetObj = child; break; }
+    if (!targetObj) {
+        auto helper = Object3D::create();
+        helper->name = "SUN_TARGET";
+        helper->position.copy(carPos);
+        lights->add(helper);
+        targetObj = helper.get();
+    }
+    targetObj->position.copy(carPos);
+    sun->setTarget(*targetObj);
+    sun->lookAt(targetObj->position);
 }

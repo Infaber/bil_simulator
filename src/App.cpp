@@ -75,6 +75,7 @@ void App::setupScene() {
     powerupManager_ = std::make_unique<PowerupManager>(*scene_);
 
     auto lights = createLights();
+    lights_ = lights; // store for updates
     scene_->add(lights);
 
     if (!sky_) sky_ = std::make_unique<Sky>(scene_);
@@ -94,6 +95,7 @@ void App::loadDefaultCar() {
         physics_->resetCar();
         physics_->setPowerupManager(powerupManager_.get());
     }
+
 
     camera_->position.set(0, 4.5f, 9.0f);
     camera_->lookAt(carMesh_ ? carMesh_->position : Vector3(0,0,0));
@@ -177,6 +179,9 @@ void App::run() {
             }
         }
         if (sky_) sky_->update(camera_);
+
+        if (carMesh_ && lights_) updateSunLight(lights_, carMesh_->position);
+
         renderer_.render(*scene_, *camera_);
     });
 }
