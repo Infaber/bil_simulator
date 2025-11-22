@@ -73,7 +73,6 @@ void App::setupScene() {
     streamer_ = std::make_unique<TerrainStreamer>(*scene_, envCfg_);
     physics_ = std::make_unique<PhysicsWorld>(scene_, envCfg_);
     powerupManager_ = std::make_unique<PowerupManager>(*scene_);
-    lineFollower_ = std::make_unique<LineFollowerMode>(camera_, renderer_);
 
     auto lights = createLights();
     scene_->add(lights);
@@ -115,6 +114,9 @@ void App::loadDefaultCar() {
         }
     }
 #endif
+
+    // Create line follower after environment config is known
+    lineFollower_ = std::make_unique<LineFollowerMode>(camera_, renderer_, envCfg_);
 }
 
 void App::createCarFromSpec(const CarSpec& spec) {
@@ -132,8 +134,8 @@ void App::run() {
         float dt = clock.getDelta();
 
         CarInput effectiveInput = input_;
-        if (lineFollower_ && lineFollower_->isEnabled()) {
-            auto autoInput = lineFollower_->update();
+        if (lineFollower_ && lineFollower_->isEnabled() && physics_) {
+            auto autoInput = lineFollower_->update(*physics_, dt);
             if (autoInput.valid) {
                 effectiveInput.forward = autoInput.throttle > 0.1f;
                 effectiveInput.backward = autoInput.brake > 0.1f;

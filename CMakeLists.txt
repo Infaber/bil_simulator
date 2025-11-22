@@ -85,56 +85,6 @@ target_link_libraries(threepp_bib
         opengl32
 )
 
-# --- OpenCV from GitHub (FetchContent) ---
-set(BUILD_LIST core,imgproc,imgcodecs CACHE STRING "" FORCE)
-set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-set(BUILD_TESTS OFF CACHE BOOL "" FORCE)
-set(BUILD_DOCS OFF CACHE BOOL "" FORCE)
-set(BUILD_PERF_TESTS OFF CACHE BOOL "" FORCE)
-set(BUILD_opencv_apps OFF CACHE BOOL "" FORCE)
-set(WITH_QT OFF CACHE BOOL "" FORCE)
-set(WITH_GTK OFF CACHE BOOL "" FORCE)
-set(WITH_FFMPEG OFF CACHE BOOL "" FORCE)
-set(WITH_IPP OFF CACHE BOOL "" FORCE)
-set(WITH_OPENCL OFF CACHE BOOL "" FORCE)
-set(WITH_CUDA OFF CACHE BOOL "" FORCE)
-set(WITH_OPENMP OFF CACHE BOOL "" FORCE)
-# Build static OpenCV libs but with dynamic MSVC runtime to match the app (/MDd in Debug)
-set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
-set(BUILD_WITH_STATIC_CRT OFF CACHE BOOL "" FORCE)
-
-FetchContent_Declare(
-        opencv
-        GIT_REPOSITORY https://github.com/opencv/opencv.git
-        GIT_TAG 4.10.0
-        GIT_SHALLOW TRUE
-)
-FetchContent_MakeAvailable(opencv)
-
-# Link against the built OpenCV targets and expose a define for guarded code paths
-target_compile_definitions(threepp_bib PRIVATE HAVE_OPENCV=1)
-# Prefer namespaced targets when available; fall back to plain targets otherwise
-if(TARGET opencv_core)
-    target_link_libraries(threepp_bib PRIVATE opencv_core opencv_imgproc opencv_imgcodecs)
-    add_dependencies(threepp_bib opencv_core opencv_imgproc opencv_imgcodecs)
-elseif(TARGET OpenCV::opencv_core)
-    target_link_libraries(threepp_bib PRIVATE OpenCV::opencv_core OpenCV::opencv_imgproc OpenCV::opencv_imgcodecs)
-    add_dependencies(threepp_bib OpenCV::opencv_core OpenCV::opencv_imgproc OpenCV::opencv_imgcodecs)
-else()
-    message(FATAL_ERROR "OpenCV targets not found after FetchContent build")
-endif()
-# Add OpenCV include directories explicitly for headers generated in the build tree
-if(DEFINED opencv_SOURCE_DIR AND DEFINED opencv_BINARY_DIR)
-    target_include_directories(threepp_bib PRIVATE
-        ${opencv_SOURCE_DIR}/include
-        ${opencv_SOURCE_DIR}/modules/core/include
-        ${opencv_SOURCE_DIR}/modules/imgproc/include
-        ${opencv_SOURCE_DIR}/modules/imgcodecs/include
-        ${opencv_BINARY_DIR}
-        ${CMAKE_BINARY_DIR}  # For opencv_modules.hpp generated in root build dir
-    )
-endif()
-
 # --- Tests ---
 enable_testing()
 add_subdirectory(tests)

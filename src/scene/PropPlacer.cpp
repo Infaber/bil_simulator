@@ -83,8 +83,9 @@ void PropPlacer::placeBuildings(
             clone->position.set(xPos, 0.f, zPos);
             clone->traverseType<Mesh>([](Mesh& m){
                 m.name = "OBST_BUILDING"; // Mark for physics collision
-                m.castShadow = true;
-                m.receiveShadow = true;
+                m.castShadow = false; // disabled for perf
+                m.receiveShadow = false; // disabled for perf
+                m.frustumCulled = true;
             });
             parent.add(clone);
             continue;
@@ -99,8 +100,9 @@ void PropPlacer::placeBuildings(
         building->name = "OBST_BUILDING";
         building->scale.set(width, height, depth);
         building->position.set(xPos, height * 0.5f, zPos);
-        building->castShadow = true;
-        building->receiveShadow = true;
+        building->castShadow = false; // disabled for perf
+        building->receiveShadow = false;
+        building->frustumCulled = true;
         parent.add(building);
     }
 }
@@ -196,8 +198,9 @@ void PropPlacer::placeTrees(
             // Mark tree for collision - physics system will create trunk-only cylinder
             clone->traverseType<Mesh>([](Mesh& m){
                 m.name = "OBST_TREE";
-                m.castShadow = true;
-                m.receiveShadow = true;
+                m.castShadow = false; // disabled for perf
+                m.receiveShadow = false;
+                m.frustumCulled = true;
             });
             parent.add(clone);
         } else {
@@ -211,7 +214,9 @@ void PropPlacer::placeTrees(
             trunk->name = "OBST_TREE"; // Only trunk has collision
             trunk->scale.set(trunkRadius, trunkHeight, trunkRadius);
             trunk->position.set(x, trunkHeight * 0.5f, z);
-            trunk->receiveShadow = true;
+            trunk->castShadow = false; // disabled for perf
+            trunk->receiveShadow = false;
+            trunk->frustumCulled = true;
             parent.add(trunk);
 
             auto crown = Mesh::create(resources_.sphereGeom, resources_.leafMat);
@@ -220,6 +225,7 @@ void PropPlacer::placeTrees(
             crown->position.set(x, trunkHeight + crownRadius * 0.9f, z);
             crown->castShadow = false;
             crown->receiveShadow = false;
+            crown->frustumCulled = true;
             parent.add(crown);
         }
 

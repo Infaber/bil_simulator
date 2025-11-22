@@ -2,10 +2,9 @@
 
 #include <threepp/threepp.hpp>
 #include <memory>
+#include "scene/Environment.hpp"
 
-#ifdef HAVE_OPENCV
-#include <opencv2/core.hpp>
-#endif
+class PhysicsWorld;
 
 // LineFollowerMode
 // ----------------
@@ -32,11 +31,12 @@ public:
 
     LineFollowerMode(
         std::shared_ptr<threepp::PerspectiveCamera> camera,
-        threepp::GLRenderer& renderer
+        threepp::GLRenderer& renderer,
+        const EnvironmentConfig& cfg
     );
 
-    // Update and compute autonomous driving inputs
-    DriveInput update();
+    // World-based lane following: computes steering & throttle each frame
+    DriveInput update(const PhysicsWorld& world, float dt);
 
     // Enable/disable autonomous mode
     void setEnabled(bool enabled) {
@@ -55,37 +55,13 @@ public:
 private:
     std::shared_ptr<threepp::PerspectiveCamera> camera_;
     threepp::GLRenderer& renderer_;
+    EnvironmentConfig cfg_{};
 
     bool enabled_{false};
     float targetSpeed_{20.0f};
-    float steeringGain_{1.5f};
-
-    // Frame dimensions (updated on capture)
-    int frameWidth_{640};
-    int frameHeight_{480};
+    float steeringGain_{1.2f};
 
     // Steering smoothing
     float previousSteer_{0.0f};
-    float smoothingFactor_{0.5f};  // 0 = no smoothing, 1 = instant response
-
-#ifdef HAVE_OPENCV
-    // Capture a reduced ROI of the framebuffer (lower half, central 80%) and downscale for speed
-    cv::Mat captureFrame();
-
-    // Full pipeline
-    DriveInput detectLaneAndCompute(const cv::Mat& frameBgr);
-
-    // Image processing steps
-    cv::Mat preprocessImage(const cv::Mat& frameBgr); // returns enhanced grayscale
-    cv::Mat detectEdges(const cv::Mat& gray);
-    cv::Mat applyROI(const cv::Mat& edges);
-
-    // Legacy (kept for fallback)
-    std::pair<cv::Vec4i, cv::Vec4i> detectLaneLines(const cv::Mat& roiEdges);
-    float computeSteeringAngle(const cv::Vec4i& centerLine, const cv::Vec4i& /*unused*/);
-
-    // New centroid-based detection: compute normalized offset from binary mask
-    // Returns NaN if not enough signal
-    float computeOffsetFromMask(const cv::Mat& whiteMask, float* outCenterX = nullptr, float* outImageCenterX = nullptr);
-#endif
+    float smoothing_{0.35f};
 };

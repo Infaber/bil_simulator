@@ -541,3 +541,9 @@ void PhysicsWorld::updateSuspensionTilt(float dt) {
     carMesh_->rotation.x = smoothPitch;
     carMesh_->rotation.z = smoothRoll;
 }
+
+bool PhysicsWorld::getCarTransform(btTransform& out) const {
+    if (!carBody_ || !carBody_->getMotionState()) return false;
+    carBody_->getMotionState()->getWorldTransform(out);
+    return true;
+}

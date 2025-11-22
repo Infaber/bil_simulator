@@ -73,6 +73,11 @@ public:
     /// @param callback Function called when car collides with obstacle
     void setCollisionCallback(std::function<void()> callback) { onCollision_ = std::move(callback); }
 
+    /// Get the current transform of the car for line following
+    /// @param out Transform object to be filled with the car's world transform
+    /// @return True if the transform was successfully retrieved, false if the car body doesn't exist
+    bool getCarTransform(class btTransform& out) const;
+
 private:
     std::shared_ptr<threepp::Scene> scene_;
     EnvironmentConfig cfg_{};
@@ -104,8 +109,8 @@ private:
 
     // Car tuning parameters
     float carMass_{1200.f};
-    float carMaxSpeed_{40.f};
-    float carAccel_{50.f};
+    float carMaxSpeed_{100.f};
+    float carAccel_{17.f};
     float carBrake_{30.f};
     float carTurnRate_{2.0f};
 
