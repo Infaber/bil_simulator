@@ -153,30 +153,53 @@ void Sky::init(const std::string&) {
 }
 
 void Sky::update(const std::shared_ptr<threepp::Camera>& camera) {
-    if (!dome_ || !camera) return;
+    if (!dome_ || !camera || !mat_) return;
+
     dome_->position.copy(camera->position);
 
-    // Stable procedural sun (do not take moving light to avoid direction flipping / overhead)
-    // Optionally animate azimuth over time for day/night cycle (left as constant for now)
-    static const float elevationDeg = 13.f; // now safe with clamped intensity
-    static const float azimuthDeg   = 135.f;
+    // Advance time
+    timeOfDay += 0.016f;  // ~60 FPS timestep, adjust if needed
+
+    // Convert time into a cycle (0 → 2π)
+    const float phase = std::fmod(timeOfDay / dayLength, 1.0f) * math::TWO_PI;
+
+    // Animate elevation: -40° (night) to +40° (day)
+    float elevationDeg = std::sin(phase) * 40.f;
+
+    // Azimuth rotates sun left → right across the sky
+    float azimuthDeg = 135.f + (phase * 40.f);
+
+    // Calculate sun direction
     const float elev = elevationDeg * math::DEG2RAD;
-    const float az   = azimuthDeg * math::DEG2RAD;
+    const float az = azimuthDeg * math::DEG2RAD;
     Vector3 sunDir(
         std::cos(elev) * std::sin(az),
         std::sin(elev),
         std::cos(elev) * std::cos(az)
     );
-    // Safety clamp in case of future edits
+
+    // Safety clamp to prevent overhead sun
     if (sunDir.y > 0.9f) sunDir.y = 0.9f;
-    sunDir.normalize();
+    if (sunDir.lengthSq() > 0.0001f) {
+        sunDir.normalize();
+    } else {
+        sunDir.set(0.f, 1.f, 0.f); // fallback
+    }
+
     const float sunDistance = 400000.f;
     Vector3 sunPos = sunDir * sunDistance;
 
-    if (mat_) {
+    // Safely update uniforms with null checks
+    try {
         auto it = mat_->uniforms.find("sunPosition");
-        if (it != mat_->uniforms.end()) it->second.value<Vector3>() = sunPos;
+        if (it != mat_->uniforms.end()) {
+            it->second.value<Vector3>() = sunPos;
+        }
         auto itCam = mat_->uniforms.find("cameraPos");
-        if (itCam != mat_->uniforms.end()) itCam->second.value<Vector3>() = camera->position;
+        if (itCam != mat_->uniforms.end()) {
+            itCam->second.value<Vector3>() = camera->position;
+        }
+    } catch (...) {
+        // Silently handle uniform access errors
     }
 }

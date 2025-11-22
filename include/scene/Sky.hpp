@@ -21,6 +21,10 @@ public:
 
     void setVisible(bool visible);
 
+    // Day/night cycle parameters
+    float timeOfDay = 0.f;     // running clock
+    float dayLength = 120.f;   // seconds for a full day cycle
+
 private:
     std::shared_ptr<threepp::Scene> scene_;
     std::shared_ptr<threepp::Mesh> dome_;
