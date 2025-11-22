@@ -20,7 +20,7 @@ App::App()
     : canvas_("Bilsimulator", {{"aa", 4}}),
       renderer_(canvas_.size()),
       scene_(Scene::create()),
-      camera_(PerspectiveCamera::create(60, canvas_.aspect(), 0.1, 1500)) {
+      camera_(PerspectiveCamera::create(60, canvas_.aspect(), 0.5, 200000)) { // far must exceed skyRadius
 
     renderer_.shadowMap().enabled = true;
     setupScene();
@@ -82,8 +82,7 @@ void App::setupScene() {
 #ifndef PROJECT_SOURCE_DIR
 #define PROJECT_SOURCE_DIR ""
 #endif
-    const std::string skyPath = std::string(PROJECT_SOURCE_DIR) + "/assets/sky/skyc.png";
-    sky_->init(skyPath);
+    sky_->init("");
 }
 
 void App::loadDefaultCar() {

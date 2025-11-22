@@ -85,7 +85,7 @@ public:
          switch (mode_) {
              case CameraMode::ThirdPersonBack: {
                 desired = target_->position + threepp::Vector3(0.f, thirdHeight_, 0.f) + threepp::Vector3(forward.x * -thirdDistance_, 0.f, forward.z * -thirdDistance_);
-                lookTarget = target_->position;
+                lookTarget = target_->position + threepp::Vector3(0.f, 1.5f, 0.f); // look slightly upward by raising target
                  break;
              }
              case CameraMode::ThirdPersonFront: {
@@ -182,7 +182,7 @@ public:
 
     // Mode parameters (public for quick tuning if desired)
     float thirdDistance_ = 9.f;
-    float thirdHeight_ = 4.5f;
+    float thirdHeight_ = -3.f;  // lowered from 3.5f
     float thirdFov_ = 60.f;
 
     float frontDistance_ = 7.f;

@@ -218,7 +218,7 @@ void PhysicsWorld::createCarBodyFromMesh() {
     btRigidBody::btRigidBodyConstructionInfo rigidBodyInfo(carMass_, motionState, carShape_, localInertia);
     carBody_ = new btRigidBody(rigidBodyInfo);
 
-    // Constrain to 2D driving
+    // Constrain to 2D driving (reverted)
     carBody_->setLinearFactor(btVector3(1, 0, 1));
     carBody_->setAngularFactor(btVector3(0, 1, 0));
 
@@ -442,7 +442,7 @@ void PhysicsWorld::adjustCarHeight(float dt) {
         carBody_->setLinearVelocity(vel);
     }
 
-    // Snap to terrain
+    // Snap toward terrain smoothly within reasonable bounds
     if (std::abs(heightDiff) > 0.01f && std::abs(heightDiff) < 2.0f) {
         pos.setY(pos.y() + std::clamp(heightDiff, -2.0f * dt, 2.0f * dt));
         tr.setOrigin(pos);

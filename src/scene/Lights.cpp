@@ -56,4 +56,22 @@ void updateSunLight(std::shared_ptr<Group>& lights, const Vector3& carPos) {
     targetObj->position.copy(carPos);
     sun->setTarget(*targetObj);
     sun->lookAt(targetObj->position);
+
+    // Increase shadow quality near vehicle: tighter frustum & higher resolution
+    if (sun->shadow && sun->shadow->camera) {
+        if (auto* ortho = dynamic_cast<OrthographicCamera*>(sun->shadow->camera.get())) {
+            // Tighter bounds for denser shadow texels (focus around car)
+            ortho->left = -50.f; ortho->right = 50.f;
+            ortho->top = 70.f;  ortho->bottom = -20.f;
+            // High-res shadow map (consider lowering if performance drops)
+            sun->shadow->mapSize.set(4096, 4096);
+            // Bias tuning: reduce shadow acne without floating
+            sun->shadow->bias = -0.0001f;
+            // Normal bias to push shadow receiver slightly along normal for sharper contact without acne
+            sun->shadow->normalBias = 0.5f;
+            // Radius for slight softening (PCF kernel)
+            sun->shadow->radius = 2.f;
+            ortho->updateProjectionMatrix();
+        }
+    }
 }
