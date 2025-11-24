@@ -56,12 +56,14 @@ add_executable(threepp_bib
         src/game/CarBuilder.cpp
         src/game/PowerupManager.cpp
         src/game/LineFollowerMode.cpp
+        src/game/CoinManager.cpp
         src/physics/PhysicsWorld.cpp
 )
 
 # Make project source dir available at runtime for asset lookup
 string(REPLACE "\\" "/" PROJECT_SOURCE_DIR_ESCAPED "${CMAKE_SOURCE_DIR}")
 set_property(TARGET threepp_bib PROPERTY VS_DEBUGGER_WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+set_property(TARGET threepp_bib PROPERTY RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 target_compile_definitions(threepp_bib PRIVATE PROJECT_SOURCE_DIR="${PROJECT_SOURCE_DIR_ESCAPED}")
 
 # threepp/bullet includes

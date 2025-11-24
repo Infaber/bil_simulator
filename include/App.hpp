@@ -15,6 +15,7 @@ class Sky;
 class WheelAnimator;
 class LineFollowerMode;
 class EngineAudio;
+class CoinManager; // added
 
 // Audio availability: use unified Audio.hpp header
 #if __has_include(<threepp/audio/Audio.hpp>)
@@ -79,7 +80,15 @@ private:
     std::unique_ptr<Sky> sky_;
     std::unique_ptr<class PowerupManager> powerupManager_;
     std::unique_ptr<LineFollowerMode> lineFollower_;
+    std::unique_ptr<CoinManager> coinManager_; // added
     std::shared_ptr<threepp::Group> lights_; // dynamic lights group
+
+    // HUD
+    std::unique_ptr<threepp::HUD> hud_;
+    std::shared_ptr<threepp::Text2D> coinText_;
+    std::shared_ptr<threepp::Mesh> hudDebugBox_; // debug overlay
+    std::shared_ptr<threepp::Mesh> coinIcon_; // coin icon sprite/quad
+    int lastCoinCountHUD_{-1};
 
 #if THREEPP_AUDIO_AVAILABLE
     std::shared_ptr<threepp::AudioListener> audioListener_;

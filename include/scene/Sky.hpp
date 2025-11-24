@@ -23,7 +23,7 @@ public:
 
     // Day/night cycle parameters
     float timeOfDay = 0.f;     // running clock
-    float dayLength = 120.f;   // seconds for a full day cycle
+    float dayLength = 300.f;   // seconds for a full day cycle (5 minutes)
 
 private:
     std::shared_ptr<threepp::Scene> scene_;

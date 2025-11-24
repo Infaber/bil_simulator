@@ -13,7 +13,6 @@ TerrainStreamer::~TerrainStreamer() = default;
 
 TerrainStreamer::TerrainStreamer(Scene& scene, EnvironmentConfig cfg)
     : cfg_(cfg), scene_(&scene), rng_(std::random_device{}()) {
-
     root_ = Group::create();
     root_->name = "WORLD_STREAM";
     scene_->add(root_);

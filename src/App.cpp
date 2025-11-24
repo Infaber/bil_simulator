@@ -11,6 +11,11 @@
 #include "game/CarSpec.hpp"
 #include "scene/Sky.hpp"
 #include "EngineAudio.hpp"
+#include "game/CoinManager.hpp"
+#include <threepp/objects/HUD.hpp>
+#include <threepp/objects/Text.hpp>
+#include <threepp/loaders/FontLoader.hpp>
+#include <threepp/loaders/TextureLoader.hpp>
 #include <cmath>
 #include <iostream>
 
@@ -42,6 +47,7 @@ App::App()
         camera_->aspect = size.aspect();
         camera_->updateProjectionMatrix();
         renderer_.setSize(size);
+        if (hud_) hud_->setSize({size.width(), size.height()});
     });
 
 #if THREEPP_AUDIO_AVAILABLE
@@ -73,6 +79,7 @@ void App::setupScene() {
     streamer_ = std::make_unique<TerrainStreamer>(*scene_, envCfg_);
     physics_ = std::make_unique<PhysicsWorld>(scene_, envCfg_);
     powerupManager_ = std::make_unique<PowerupManager>(*scene_);
+    coinManager_ = std::make_unique<CoinManager>(*scene_);
 
     auto lights = createLights();
     lights_ = lights; // store for updates
@@ -83,6 +90,35 @@ void App::setupScene() {
 #define PROJECT_SOURCE_DIR ""
 #endif
     sky_->init("");
+
+    // Simple HUD for coins
+    const auto rsz = renderer_.size();
+    hud_ = std::make_unique<HUD>(std::pair<int,int>{rsz.width(), rsz.height()});
+    auto font = FontLoader().defaultFont();
+    TextGeometry::Options textOpts(font, 28.f, 3); // bigger font size
+    coinText_ = Text2D::create(textOpts, "0");
+    coinText_->setColor(Color::gold);
+    // Coin icon (bigger) and centered layout
+    try {
+        auto coinTex = TextureLoader().load(std::string(PROJECT_SOURCE_DIR) + "/assets/coin/CoinPic.png");
+        if (coinTex) {
+            auto iconGeo = PlaneGeometry::create(48.f, 48.f); // bigger icon
+            auto iconMat = MeshBasicMaterial::create();
+            iconMat->map = coinTex;
+            iconMat->transparent = true;
+            coinIcon_ = Mesh::create(iconGeo, iconMat);
+            // Center top: icon slightly left of center
+            hud_->add(*coinIcon_, HUD::Options().setVerticalAlignment(HUD::VerticalAlignment::TOP)
+                                         .setHorizontalAlignment(HUD::HorizontalAlignment::CENTER)
+                                         .setNormalizedPosition({0.5f,1.f})
+                                         .setMargin({-30,8}));
+        }
+    } catch (...) {}
+    // Text just to the right of icon
+    hud_->add(coinText_, HUD::Options().setVerticalAlignment(HUD::VerticalAlignment::TOP)
+                                .setHorizontalAlignment(HUD::HorizontalAlignment::CENTER)
+                                .setNormalizedPosition({0.5f,1.f})
+                                .setMargin({30,14}));
 }
 
 void App::loadDefaultCar() {
@@ -177,10 +213,40 @@ void App::run() {
                 spawnTimer = 0.0f;
             }
         }
+        // Coins: update and spawn occasionally
+        if (coinManager_ && carMesh_) {
+            coinManager_->update(carMesh_->position, dt);
+            static float coinTimer = 0.f;
+            coinTimer += dt;
+            if (coinTimer > 2.5f) { // spawn more frequently than powerups
+                float spawnZ = carMesh_->position.z + 25.0f;
+                float roadCenterX = envCfg_.curveAmp * std::sin(envCfg_.curveFreq * spawnZ);
+                coinManager_->spawnRandomCoin(spawnZ, roadCenterX);
+                coinTimer = 0.f;
+            }
+        }
         if (sky_) sky_->update(camera_);
 
         if (carMesh_ && lights_) updateSunLight(lights_, carMesh_->position);
 
         renderer_.render(*scene_, *camera_);
+
+        // Update HUD coin text (only on change)
+        if (hud_) {
+            int count = coinManager_ ? coinManager_->coinCount() : 0;
+            if (count != lastCoinCountHUD_ && coinText_) {
+                coinText_->setText(std::to_string(count));
+                hud_->needsUpdate(*coinText_);
+                lastCoinCountHUD_ = count;
+            }
+            if (coinIcon_) hud_->needsUpdate(*coinIcon_);
+            const bool prevAutoClear = renderer_.autoClear;
+            const bool prevAutoClearColor = renderer_.autoClearColor;
+            renderer_.autoClear = false;
+            renderer_.autoClearColor = false;
+            hud_->apply(renderer_);
+            renderer_.autoClearColor = prevAutoClearColor;
+            renderer_.autoClear = prevAutoClear;
+        }
     });
 }
