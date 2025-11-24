@@ -446,7 +446,7 @@ void PhysicsWorld::syncCarVisuals(float dt) {
     carBody_->getMotionState()->getWorldTransform(tr);
     const btVector3& pos = tr.getOrigin();
 
-    // Removed visual offset; use physics position directly
+
     carMesh_->position.set(pos.x(), pos.y(), pos.z());
     carMesh_->rotation.y = yawFromBasis(tr.getBasis());
 

@@ -8,8 +8,8 @@ Ke 0.000000 0.000000 0.000000
 Ni 1.000000
 d 1.000000
 illum 1
-map_Kd textures/LamborginhiAventador_diffuse.jpeg
-map_Ks textures/LamborginhiAventador_spec.jpeg
+map_Kd C:/dev/bil_simulator/assets/cars/aventador/textures/LamborginhiAventador_diffuse.jpeg
+map_Ks C:/dev/bil_simulator/assets/cars/aventador/textures/LamborginhiAventador_spec.jpeg
 
 newmtl Lamborghini_Aventador2:GlassSG
 Ns 4.309999
