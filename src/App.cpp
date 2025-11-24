@@ -123,6 +123,7 @@ void App::setupScene() {
 
 void App::loadDefaultCar() {
     CarSpec spec;
+    spec.scale = 1.4f;
     createCarFromSpec(spec);
 
     if (physics_) {

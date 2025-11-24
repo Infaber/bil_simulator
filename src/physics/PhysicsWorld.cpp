@@ -207,7 +207,8 @@ void PhysicsWorld::createCarBodyFromMesh() {
     // Initial transform
     btTransform initialTransform;
     initialTransform.setIdentity();
-    initialTransform.setOrigin(btVector3(meshCenter.x, meshCenter.y, meshCenter.z));
+    // Fix 2: spawn centered on ground using half-height, ignore meshCenter.y
+    initialTransform.setOrigin(btVector3(0, carHalfHeight_, 0));
 
     // Calculate inertia
     btVector3 localInertia(0, 0, 0);
@@ -218,8 +219,8 @@ void PhysicsWorld::createCarBodyFromMesh() {
     btRigidBody::btRigidBodyConstructionInfo rigidBodyInfo(carMass_, motionState, carShape_, localInertia);
     carBody_ = new btRigidBody(rigidBodyInfo);
 
-    // Constrain to 2D driving (reverted)
-    carBody_->setLinearFactor(btVector3(1, 0, 1));
+    // Constrain to upright yaw only, allow vertical movement
+    carBody_->setLinearFactor(btVector3(1, 1, 1)); // was (1,0,1)
     carBody_->setAngularFactor(btVector3(0, 1, 0));
 
     carBody_->setFriction(1.0f);
@@ -311,11 +312,7 @@ void PhysicsWorld::applyInput(const CarInput& input, const float dt) {
 
 void PhysicsWorld::applyJumpForce(float force) {
     if (!carBody_) return;
-
-    // Temporarily allow Y movement for jump
-    carBody_->setLinearFactor(btVector3(1, 1, 1));
-
-    // Apply upward impulse
+    // Upward impulse; linear factor already allows Y
     btVector3 currentVel = carBody_->getLinearVelocity();
     currentVel.setY(force);
     carBody_->setLinearVelocity(currentVel);
@@ -427,29 +424,20 @@ void PhysicsWorld::handleCollisions() {
 }
 
 void PhysicsWorld::adjustCarHeight(float dt) {
+    if (!carBody_) return;
+
     btTransform tr;
     carBody_->getMotionState()->getWorldTransform(tr);
     btVector3 pos = tr.getOrigin();
 
+    // Fix 3: snap directly to terrain height each frame
     float targetY = heightAt(pos.x(), pos.z()) + carHalfHeight_;
-    float heightDiff = targetY - pos.y();
-
-    // Handle landing from jump
-    btVector3 vel = carBody_->getLinearVelocity();
-    if (std::abs(heightDiff) < 0.3f && vel.y() < -0.5f) {
-        carBody_->setLinearFactor(btVector3(1, 0, 1));
-        vel.setY(0);
-        carBody_->setLinearVelocity(vel);
-    }
-
-    // Snap toward terrain smoothly within reasonable bounds
-    if (std::abs(heightDiff) > 0.01f && std::abs(heightDiff) < 2.0f) {
-        pos.setY(pos.y() + std::clamp(heightDiff, -2.0f * dt, 2.0f * dt));
-        tr.setOrigin(pos);
-        carBody_->setWorldTransform(tr);
-        carBody_->getMotionState()->setWorldTransform(tr);
-    }
+    pos.setY(targetY);
+    tr.setOrigin(pos);
+    carBody_->setWorldTransform(tr);
+    carBody_->getMotionState()->setWorldTransform(tr);
 }
+
 
 void PhysicsWorld::syncCarVisuals(float dt) {
     if (!carMesh_) return;
@@ -458,6 +446,7 @@ void PhysicsWorld::syncCarVisuals(float dt) {
     carBody_->getMotionState()->getWorldTransform(tr);
     const btVector3& pos = tr.getOrigin();
 
+    // Removed visual offset; use physics position directly
     carMesh_->position.set(pos.x(), pos.y(), pos.z());
     carMesh_->rotation.y = yawFromBasis(tr.getBasis());
 

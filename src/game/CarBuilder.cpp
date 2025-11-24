@@ -5,6 +5,7 @@
 
 #include <filesystem>
 #include <stdexcept>
+#include <iostream>
 
 using namespace threepp;
 
@@ -50,36 +51,41 @@ BuiltCar buildCar(const CarSpec& spec) {
             });
 
             for (auto* originalMesh : wheelMeshes) {
-                // Calculate wheel bounding box and center
+                // Calculate wheel bounding box and center (in original mesh space)
                 Box3 boundingBox;
                 boundingBox.setFromObject(*originalMesh);
+                std::cout << "Wheel bounding box minY: " << boundingBox.min().y << " maxY: " << boundingBox.max().y << std::endl;
+                Vector3 wheelCenterLocalMesh; // center in mesh's local space after bounding box
+                boundingBox.getCenter(wheelCenterLocalMesh);
 
-                Vector3 wheelCenter;
-                boundingBox.getCenter(wheelCenter);
+                // Convert center to world, then to carRoot-local
+                Vector3 wheelCenterWorld = wheelCenterLocalMesh;
+                originalMesh->localToWorld(wheelCenterWorld);
+                Vector3 wheelCenterCarRoot = wheelCenterWorld; // will be mutated to carRoot local
+                carRoot->worldToLocal(wheelCenterCarRoot);
 
-                Vector3 wheelSize;
-                boundingBox.getSize(wheelSize);
+                Vector3 wheelSize; boundingBox.getSize(wheelSize);
 
-                // Extract world transform
-                Vector3 worldPosition;
-                originalMesh->getWorldPosition(worldPosition);
-                Quaternion worldRotation;
-                originalMesh->getWorldQuaternion(worldRotation);
-                Vector3 worldScale;
-                originalMesh->getWorldScale(worldScale);
+                // Extract world transform of original mesh
+                Vector3 worldPosition; originalMesh->getWorldPosition(worldPosition);
+                Quaternion worldRotation; originalMesh->getWorldQuaternion(worldRotation);
+                Vector3 worldScale; originalMesh->getWorldScale(worldScale);
+
+                // Convert world position to carRoot-local
+                Vector3 worldPositionCarRoot = worldPosition;
+                carRoot->worldToLocal(worldPositionCarRoot);
 
                 // Create pivot hierarchy: steerPivot (Y-axis) -> spinPivot (X-axis)
                 auto steerPivot = Group::create();
                 steerPivot->name = "WheelSteerPivot";
-                steerPivot->position.copy(wheelCenter);
+                steerPivot->position.copy(wheelCenterCarRoot); // now in carRoot local space
 
                 auto spinPivot = Group::create();
                 spinPivot->name = "WheelSpinPivot";
 
-                // Clone mesh to avoid ownership issues
+                // Clone mesh
                 auto clonedObject = originalMesh->clone();
                 if (!clonedObject) continue;
-
                 auto wheelMesh = std::dynamic_pointer_cast<Mesh>(clonedObject);
                 if (!wheelMesh) continue;
 
@@ -98,27 +104,20 @@ BuiltCar buildCar(const CarSpec& spec) {
                     wheelMesh->material() = material;
                 }
 
-                // Enable shadows
                 wheelMesh->castShadow = true;
                 wheelMesh->receiveShadow = true;
 
-                // Position wheel mesh relative to pivot center
-                const Vector3 localPosition{
-                    worldPosition.x - wheelCenter.x,
-                    worldPosition.y - wheelCenter.y,
-                    worldPosition.z - wheelCenter.z
-                };
-                wheelMesh->position.copy(localPosition);
+                // Position wheel mesh relative to pivot center using carRoot-local coordinates
+                Vector3 localOffset = worldPositionCarRoot - wheelCenterCarRoot;
+                wheelMesh->position.copy(localOffset);
                 wheelMesh->quaternion.copy(worldRotation);
                 wheelMesh->scale.copy(worldScale);
 
-                // Build pivot hierarchy: mesh under spin pivot, spin under steer, steer under car root
                 spinPivot->add(wheelMesh);
                 steerPivot->add(spinPivot);
                 carRoot->add(steerPivot);
 
-                // Record wheel pivot, local rotation axis, and approximate radius
-                const Vector3 rotationAxis{1.0f, 0.0f, 0.0f}; // X-axis rotation
+                const Vector3 rotationAxis{1.0f, 0.0f, 0.0f};
                 const float wheelRadius = std::max({wheelSize.x, wheelSize.y, wheelSize.z}) * 0.5f;
                 result.wheels.emplace_back(spinPivot.get(), rotationAxis, wheelRadius);
             }
@@ -139,6 +138,7 @@ BuiltCar buildCar(const CarSpec& spec) {
                     // Ignore wheel loading failures
                 }
             }
+
         };
 
         tryAddWheels(spec.wheelsModelPath);

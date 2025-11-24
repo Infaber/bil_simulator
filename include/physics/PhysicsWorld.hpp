@@ -109,10 +109,10 @@ private:
 
     // Car tuning parameters
     float carMass_{1200.f};
-    float carMaxSpeed_{120.f};
-    float carAccel_{100.f};
+    float carMaxSpeed_{100.f};
+    float carAccel_{50.f};
     float carBrake_{30.f};
-    float carTurnRate_{2.5f};
+    float carTurnRate_{3.f};
 
     // Collision cooldown timer
     float knockCooldown_{0.f};

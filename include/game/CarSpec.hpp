@@ -20,10 +20,10 @@ struct CarSpec {
     float scale{1.0f};                          ///< Uniform scale multiplier
 
     // Car body model (required)
-    std::string modelPath{"assets/cars/aventador/lambobody.obj"};
+    std::string modelPath{"assets/cars/aventador/LamboBody.obj"};
 
     // Wheel models (optional - supports split or unified wheels)
     std::string wheelsModelPath{};              ///< Legacy: all wheels in one file
-    std::string frontWheelsModelPath{"assets/cars/aventador/lambofrontwh.obj"};
-    std::string rearWheelsModelPath{"assets/cars/aventador/lamborearwh.obj"};
+    std::string frontWheelsModelPath{"assets/cars/aventador/LamboFrontWh.obj"};
+    std::string rearWheelsModelPath{"assets/cars/aventador/LamboRearWh.obj"};
 };
