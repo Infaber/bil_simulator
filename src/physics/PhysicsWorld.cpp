@@ -10,10 +10,14 @@
 
 // Local helpers
 namespace {
-    inline bool startsWith(const std::string& s, const char* prefix) { return s.rfind(prefix, 0) == 0; }
+    inline bool startsWith(const std::string& s, const char* prefix) {
+        return s.rfind(prefix, 0) == 0;
+    }
+
     inline float yawFromBasis(const btMatrix3x3& basis) {
         const btVector3 forward = basis.getColumn(2);
-        return std::atan2(static_cast<float>(forward.x()), static_cast<float>(forward.z()));
+        return std::atan2(static_cast<float>(forward.x()),
+                         static_cast<float>(forward.z()));
     }
 }
 
@@ -30,14 +34,15 @@ PhysicsWorld::PhysicsWorld(std::shared_ptr<Scene> scene, const EnvironmentConfig
     solver_ = new btSequentialImpulseConstraintSolver();
 
     // Create dynamics world
-    world_ = new btDiscreteDynamicsWorld(dispatcher_, broadphase_, solver_, collisionCfg_);
+    world_ = new btDiscreteDynamicsWorld(
+        dispatcher_, broadphase_, solver_, collisionCfg_
+    );
 
     // Set realistic gravity
     constexpr float earthGravity = -9.81f;
     world_->setGravity(btVector3(0, earthGravity, 0));
 
-    // Create an infinite static ground plane at y=0 for raycasting support
-    // Normal (0,1,0), plane constant 0 => y = 0 plane
+    // Create infinite static ground plane at y=0 for raycasting support
     groundShape_ = new btStaticPlaneShape(btVector3(0, 1, 0), 0.0f);
     {
         btTransform tr;
@@ -109,10 +114,12 @@ void PhysicsWorld::ensureStaticBody(Mesh& mesh) {
     if (mesh.name == "OBST_TREE") {
         // Fixed thin trunk regardless of canopy width
         const float trunkRadius = 0.22f;          // ~22 cm trunk radius
-        const float trunkHeight = std::max(0.8f, size.y * 0.55f); // about half the tree height
+        const float trunkHeight = std::max(0.8f, size.y * 0.55f);
 
-        // Cylinder in Bullet: radius and half-height
-        collisionShape = new btCylinderShape(btVector3(trunkRadius, trunkHeight * 0.5f, trunkRadius));
+        // Cylinder: radius and half-height
+        collisionShape = new btCylinderShape(
+            btVector3(trunkRadius, trunkHeight * 0.5f, trunkRadius)
+        );
 
         // Position at base of tree (ground level), centered in XZ
         const float baseY = boundingBox.min().y + trunkHeight * 0.5f;
@@ -176,61 +183,50 @@ void PhysicsWorld::destroyCar() {
         delete carBody_;
         carBody_ = nullptr;
     }
-    if (carShape_) {
-        delete carShape_;
-        carShape_ = nullptr;
-    }
+    delete carShape_;
+    carShape_ = nullptr;
 }
 
 void PhysicsWorld::createCarBodyFromMesh() {
     if (!carMesh_) return;
 
-    // Calculate car dimensions from visual mesh
-    Box3 boundingBox;
-    boundingBox.setFromObject(*carMesh_);
+    Box3 box;
+    box.setFromObject(*carMesh_);
+    Vector3 size, center;
+    box.getSize(size);
+    box.getCenter(center);
 
-    Vector3 meshSize;
-    boundingBox.getSize(meshSize);
-    Vector3 meshCenter;
-    boundingBox.getCenter(meshCenter);
-
-    // Create collision shape
-    const btVector3 halfExtents(
-        std::max(0.5f, meshSize.x * 0.5f),
-        std::max(0.3f, meshSize.y * 0.5f),
-        std::max(1.0f, meshSize.z * 0.5f)
+    // Create collision box
+    btVector3 halfExt(
+        std::max(0.5f, size.x * 0.5f),
+        std::max(0.3f, size.y * 0.5f),
+        std::max(1.0f, size.z * 0.5f)
     );
+    carHalfHeight_ = halfExt.y();
+    carShape_ = new btBoxShape(halfExt);
 
-    carHalfHeight_ = static_cast<float>(halfExtents.getY());
-    carShape_ = new btBoxShape(halfExtents);
-
-    // Initial transform
-    btTransform initialTransform;
-    initialTransform.setIdentity();
-    // Fix 2: spawn centered on ground using half-height, ignore meshCenter.y
-    initialTransform.setOrigin(btVector3(0, carHalfHeight_, 0));
-
-    // Calculate inertia
-    btVector3 localInertia(0, 0, 0);
-    carShape_->calculateLocalInertia(carMass_, localInertia);
+    // Spawn on ground
+    btTransform tr;
+    tr.setIdentity();
+    tr.setOrigin(btVector3(0, carHalfHeight_, 0));
 
     // Create rigid body
-    auto* motionState = new btDefaultMotionState(initialTransform);
-    btRigidBody::btRigidBodyConstructionInfo rigidBodyInfo(carMass_, motionState, carShape_, localInertia);
-    carBody_ = new btRigidBody(rigidBodyInfo);
+    btVector3 inertia(0, 0, 0);
+    carShape_->calculateLocalInertia(carMass_, inertia);
 
-    // Constrain to upright yaw only, allow vertical movement
-    carBody_->setLinearFactor(btVector3(1, 1, 1)); // was (1,0,1)
+    auto* motion = new btDefaultMotionState(tr);
+    btRigidBody::btRigidBodyConstructionInfo info(carMass_, motion, carShape_, inertia);
+    carBody_ = new btRigidBody(info);
+
+    // Arcade-style constraints: allow XYZ movement, only yaw rotation
+    carBody_->setLinearFactor(btVector3(1, 1, 1));
     carBody_->setAngularFactor(btVector3(0, 1, 0));
-
     carBody_->setFriction(1.0f);
     carBody_->setRollingFriction(0.2f);
     carBody_->setRestitution(0.0f);
     carBody_->setActivationState(DISABLE_DEACTIVATION);
 
     world_->addRigidBody(carBody_);
-
-    // Initialize visual suspension rays based on current bounds
     setupWheelRaysFromBounds();
 }
 
@@ -242,10 +238,11 @@ void PhysicsWorld::setCarMesh(const std::shared_ptr<Group>& carMesh) {
 
 void PhysicsWorld::resetCar() {
     if (!carBody_) return;
+
     btTransform tr;
     tr.setIdentity();
-    const float baseY = heightAt(0.0f, 0.0f) + carHalfHeight_;
-    tr.setOrigin(btVector3(0, baseY, 0));
+    tr.setOrigin(btVector3(0, heightAt(0, 0) + carHalfHeight_, 0));
+
     carBody_->setWorldTransform(tr);
     carBody_->getMotionState()->setWorldTransform(tr);
     carBody_->setLinearVelocity(btVector3(0, 0, 0));
@@ -280,11 +277,22 @@ void PhysicsWorld::applyInput(const CarInput& input, const float dt) {
     } else if (input.backward) {
         speedChange -= carBrake_ * dt;
     } else {
-        speedChange -= std::copysign(std::min(10.f * dt, std::abs(currentSpeed)), currentSpeed);
+        speedChange -= std::copysign(
+            std::min(10.f * dt, std::abs(currentSpeed)),
+            currentSpeed
+        );
     }
 
-    float targetSpeed = std::clamp(currentSpeed + speedChange, -carMaxSpeed_ * 0.5f * speedMult, carMaxSpeed_ * speedMult);
-    carBody_->setLinearVelocity(btVector3(forward.x() * targetSpeed, velocity.y(), forward.z() * targetSpeed));
+    float targetSpeed = std::clamp(
+        currentSpeed + speedChange,
+        -carMaxSpeed_ * 0.5f * speedMult,
+        carMaxSpeed_ * speedMult
+    );
+    carBody_->setLinearVelocity(btVector3(
+        forward.x() * targetSpeed,
+        velocity.y(),
+        forward.z() * targetSpeed
+    ));
 
     // Apply steering
     float yawRate = 0.f;
@@ -466,7 +474,7 @@ void PhysicsWorld::setupWheelRaysFromBounds() {
 
     const float rest = 0.45f; // suspension rest length (increased for more travel)
     const float radius = 0.35f;
-    const float localY = -size.y * 0.5f + radius + 0.06f; // slightly above the wheel bottom
+    const float localY = -size.y * 0.5f + radius + 0.06f;
 
     // FL, FR, RL, RR
     wheels_[0].localPos = Vector3(-halfX * 0.7f, localY,  halfZ * 0.7f);
@@ -492,14 +500,20 @@ void PhysicsWorld::updateSuspensionTilt(float dt) {
     // Raycast 4 wheel positions to ground
     float hitY[4] = {0, 0, 0, 0};
     for (int i = 0; i < 4; ++i) {
-        btVector3 wheelWorld = tr * btVector3(wheels_[i].localPos.x, wheels_[i].localPos.y, wheels_[i].localPos.z);
+        btVector3 wheelWorld = tr * btVector3(
+            wheels_[i].localPos.x,
+            wheels_[i].localPos.y,
+            wheels_[i].localPos.z
+        );
         btVector3 from = wheelWorld + btVector3(0, 0.5f, 0);
         btVector3 to = wheelWorld - btVector3(0, 1.5f, 0);
 
         btCollisionWorld::ClosestRayResultCallback cb(from, to);
         world_->rayTest(from, to, cb);
 
-        hitY[i] = cb.hasHit() ? from.lerp(to, cb.m_closestHitFraction).y() : 0.0f;
+        hitY[i] = cb.hasHit()
+            ? from.lerp(to, cb.m_closestHitFraction).y()
+            : 0.0f;
     }
 
     // Calculate pitch and roll from wheel heights
@@ -508,8 +522,12 @@ void PhysicsWorld::updateSuspensionTilt(float dt) {
     float leftY = (hitY[0] + hitY[2]) * 0.5f;
     float rightY = (hitY[1] + hitY[3]) * 0.5f;
 
-    float wheelbase = std::abs(wheels_[0].localPos.z - wheels_[2].localPos.z);
-    float track = std::abs(wheels_[1].localPos.x - wheels_[0].localPos.x);
+    float wheelbase = std::abs(
+        wheels_[0].localPos.z - wheels_[2].localPos.z
+    );
+    float track = std::abs(
+        wheels_[1].localPos.x - wheels_[0].localPos.x
+    );
 
     float pitch = std::atan2(frontY - rearY, wheelbase) * 1.2f;
     float roll = std::atan2(leftY - rightY, track) * 1.2f;
@@ -535,4 +553,46 @@ bool PhysicsWorld::getCarTransform(btTransform& out) const {
     if (!carBody_ || !carBody_->getMotionState()) return false;
     carBody_->getMotionState()->getWorldTransform(out);
     return true;
+}
+
+bool PhysicsWorld::raycast(const btVector3& from, const btVector3& to, btVector3& hitPoint, float& fraction) const {
+    if (!world_) return false;
+    btCollisionWorld::ClosestRayResultCallback cb(from, to);
+    world_->rayTest(from, to, cb);
+    if (cb.hasHit()) {
+        btVector3 p = from.lerp(to, cb.m_closestHitFraction);
+        hitPoint = p;
+        fraction = cb.m_closestHitFraction;
+        return true;
+    }
+    return false;
+}
+
+void PhysicsWorld::addSensorBody(btRigidBody* body) {
+    if (!world_ || !body) return;
+    world_->addRigidBody(body);
+    sensorBodies_.push_back(body);
+}
+
+void PhysicsWorld::removeSensorBody(btRigidBody* body) {
+    if (!world_ || !body) return;
+    world_->removeRigidBody(body);
+    auto it = std::find(sensorBodies_.begin(), sensorBodies_.end(), body);
+    if (it != sensorBodies_.end()) sensorBodies_.erase(it);
+    delete body->getMotionState();
+    delete body->getCollisionShape();
+    delete body;
+}
+
+int PhysicsWorld::raycastDownTag(const btVector3& origin, float maxDist) const {
+    if (!world_) return -1;
+    btVector3 from = origin + btVector3(0, 0.5f, 0);
+    btVector3 to = origin - btVector3(0, maxDist, 0);
+    btCollisionWorld::ClosestRayResultCallback cb(from, to);
+    world_->rayTest(from, to, cb);
+    if (cb.hasHit()) {
+        const btCollisionObject* obj = cb.m_collisionObject;
+        return obj ? obj->getUserIndex() : -1;
+    }
+    return -1;
 }

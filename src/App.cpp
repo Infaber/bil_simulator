@@ -78,6 +78,7 @@ void App::setupScene() {
 
     streamer_ = std::make_unique<TerrainStreamer>(*scene_, envCfg_);
     physics_ = std::make_unique<PhysicsWorld>(scene_, envCfg_);
+    streamer_->setPhysics(physics_.get());
     powerupManager_ = std::make_unique<PowerupManager>(*scene_);
     coinManager_ = std::make_unique<CoinManager>(*scene_);
 
@@ -154,7 +155,7 @@ void App::loadDefaultCar() {
 #endif
 
     // Create line follower after environment config is known
-    lineFollower_ = std::make_unique<LineFollowerMode>(camera_, renderer_, envCfg_);
+    lineFollower_ = std::make_unique<LineFollowerMode>(camera_, renderer_, envCfg_, streamer_.get());
 }
 
 void App::createCarFromSpec(const CarSpec& spec) {

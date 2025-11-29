@@ -57,6 +57,7 @@ add_executable(threepp_bib
         src/game/PowerupManager.cpp
         src/game/LineFollowerMode.cpp
         src/game/CoinManager.cpp
+        src/game/sensors/Sensors.cpp
         src/physics/PhysicsWorld.cpp
 )
 

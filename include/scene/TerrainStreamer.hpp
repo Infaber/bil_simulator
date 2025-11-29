@@ -7,7 +7,7 @@
 #include <random>
 #include <vector>
 #include <unordered_set>
-#include "scene/Environment.hpp" // for EnvironmentConfig
+#include "scene/Environment.hpp"
 
 // Forward declarations
 class RoadGenerator;
@@ -37,14 +37,15 @@ public:
     // and will garbage-collect any chunks that fall outside the window.
     void update(const threepp::Vector3& playerPos);
 
+    // Attach physics to stream colliders for sensors
+    void setPhysics(class PhysicsWorld* physics) { physics_ = physics; }
+
+    // Query centerline X coordinate at a given Z position
+    float getCenterlineX(float z) const;
+
 private:
-    // Copy of environment configuration parameters used for generation.
-    EnvironmentConfig cfg_;
-
-    // Scene we attach our generated content to.
+    EnvironmentConfig cfg_{};
     threepp::Scene* scene_{};
-
-    // Parent node that holds all live chunks (named WORLD_STREAM).
     std::shared_ptr<threepp::Group> root_;
 
     // World length per chunk (in Z). Larger chunk = fewer updates, more content per chunk.
@@ -71,21 +72,21 @@ private:
     std::mt19937 rng_;
 
     // Shared resources to reduce per-chunk allocations and GPU uploads.
-    std::shared_ptr<threepp::BufferGeometry> boxGeom_;      // unit box (1x1x1)
-    std::shared_ptr<threepp::BufferGeometry> cylinderGeom_; // unit cylinder (rTop/rBottom ratio), height 1
-    std::shared_ptr<threepp::BufferGeometry> sphereGeom_;   // unit sphere (r=1)
+    std::shared_ptr<threepp::BufferGeometry> boxGeom_, cylinderGeom_, sphereGeom_;
 
-    std::shared_ptr<threepp::MeshPhongMaterial> groundMat_;
-    std::shared_ptr<threepp::MeshPhongMaterial> roadMat_;
-    std::shared_ptr<threepp::MeshPhongMaterial> trunkMat_;
-    std::shared_ptr<threepp::MeshPhongMaterial> leafMat_;
+    std::shared_ptr<threepp::MeshPhongMaterial> groundMat_, roadMat_, trunkMat_, leafMat_;
     std::vector<std::shared_ptr<threepp::MeshPhongMaterial>> buildingMats_;
-    std::shared_ptr<threepp::MeshPhongMaterial> sidewalkMat_; // used as curb top
-    std::shared_ptr<threepp::MeshPhongMaterial> curbSideMat_; // vertical curb face
+    std::shared_ptr<threepp::MeshPhongMaterial> sidewalkMat_, curbSideMat_;
 
     // Generators for specialized content
     std::unique_ptr<RoadGenerator> roadGen_;
     std::unique_ptr<PropPlacer> propPlacer_;
+    class PhysicsWorld* physics_{nullptr};
+
+    // Cached centerline segments for line-follower queries
+    mutable std::vector<threepp::Vector3> centerlineCache_;
+    mutable float centerlineCacheZMin_{-1e9f};
+    mutable float centerlineCacheZMax_{1e9f};
 
     // Ensure shared resources are created.
     void initSharedResources();
@@ -104,4 +105,7 @@ private:
 
     // Helper: dispose geometry/materials for all meshes below a node, skipping shared ones.
     void disposeRecursive(threepp::Object3D& root);
+
+    // Rebuild centerline cache from active chunks
+    void rebuildCenterlineCache();
 };

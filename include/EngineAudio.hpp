@@ -52,4 +52,3 @@ private:
     void loadAudioFiles();
     std::shared_ptr<threepp::PositionalAudio> createAudio(const std::string& path, float volume, bool loop);
 };
-

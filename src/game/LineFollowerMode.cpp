@@ -1,49 +1,73 @@
 #include "game/LineFollowerMode.hpp"
 #include "physics/PhysicsWorld.hpp"
-#include <threepp/threepp.hpp>
+#include "scene/TerrainStreamer.hpp"
+#include <btBulletDynamicsCommon.h>
 #include <algorithm>
 #include <cmath>
-#include <btBulletDynamicsCommon.h>
 
 using namespace threepp;
 
 namespace {
-    inline float clampf(float v, float a, float b){ return std::max(a, std::min(b, v)); }
+constexpr float kMaxThrottle = 0.75f;
+constexpr float kMinThrottle = 0.30f;
+constexpr float kBrakeThreshold = 0.9f;
+constexpr float kLookahead = 2.0f; // meters ahead for tag check
 }
 
-LineFollowerMode::LineFollowerMode(std::shared_ptr<PerspectiveCamera> camera, GLRenderer& renderer, const EnvironmentConfig& cfg)
-    : camera_(std::move(camera)), renderer_(renderer), cfg_(cfg) {}
+LineFollowerMode::LineFollowerMode(std::shared_ptr<threepp::PerspectiveCamera> camera,
+                                   threepp::GLRenderer& /*renderer*/,
+                                   const EnvironmentConfig& cfg,
+                                   TerrainStreamer* streamer)
+    : cfg_(cfg), streamer_(streamer), camera_(std::move(camera)) {}
 
-LineFollowerMode::DriveInput LineFollowerMode::update(const PhysicsWorld& world, float /*dt*/) {
-    DriveInput out{};
-    if (!enabled_) return out;
+LineFollowerMode::DriveInput LineFollowerMode::update(const PhysicsWorld& world, float dt) {
+    DriveInput out{}; if (!enabled_) return out;
 
-    // Acquire car transform
-    btTransform tr;
-    if (!world.getCarTransform(tr)) return out;
-    btVector3 pos = tr.getOrigin();
+    btTransform carTr; if (!world.getCarTransform(carTr)) return out;
+    btVector3 carPos = carTr.getOrigin();
+    btVector3 carForward = carTr.getBasis().getColumn(2); carForward.setY(0); carForward.normalize();
+    // Treat +Z as canonical forward; if your mesh faces -Z, flip here
+    carForward = -carForward; // Option B: code-level flip to align with +Z road forward
+    const float dirSign = (carForward.z() >= 0.f) ? 1.f : -1.f;
 
-    // Road center function x = curveAmp * sin(curveFreq * z)
-    float roadCenterX = cfg_.curveAmp * std::sin(cfg_.curveFreq * pos.z());
-    float lateralError = pos.x() - roadCenterX; // +right, -left
+    // Desired center from streamer cache (fallback to formula internally)
+    const float desiredCenterX = streamer_ ? streamer_->getCenterlineX(carPos.z())
+                                           : (cfg_.curveAmp * std::sin(cfg_.curveFreq * carPos.z()));
+    const float laneHalf = std::max(1.f, cfg_.roadWidth * 0.5f);
 
-    // Normalize by half road width for scale invariance
-    float halfRoad = std::max(1.f, cfg_.roadWidth * 0.5f);
-    float normalizedError = lateralError / halfRoad; // typically in [-1,1]
+    // Physics confidence: raycast down slightly ahead along car's forward to detect centerline collider (userIndex==42)
+    const btVector3 lookaheadPos = carPos + carForward * kLookahead;
+    const int tag = world.raycastDownTag(lookaheadPos, 2.0f);
+    const bool onCenterline = (tag == 42);
 
-    // Simple proportional steering with smoothing
-    float rawSteer = -normalizedError * steeringGain_; // negative to steer back towards center
-    rawSteer = clampf(rawSteer, -1.f, 1.f);
-    float blended = previousSteer_ + (rawSteer - previousSteer_) * (1.f - smoothing_);
-    previousSteer_ = blended;
+    // Error & PID (direction-aware)
+    float error = dirSign * ((carPos.x() - desiredCenterX) / laneHalf);
+    lastError_ = error;
+    integralError_ = std::clamp(integralError_ + error * dt, -1.f, 1.f);
 
-    // Throttle logic: reduce when error large
-    float errorMag = std::abs(normalizedError);
-    float throttle = (errorMag < 0.2f) ? 0.6f : (errorMag < 0.5f ? 0.4f : 0.25f);
+    const float kp = 0.8f;
+    const float ki = 0.15f;
+    const float kd = 0.25f;
+    static float prevError = 0.f;
+    float derivative = (error - prevError) / std::max(0.0001f, dt);
+    prevError = error;
 
+    float steerCmd = -(kp * error + ki * integralError_ + kd * derivative);
+    steerCmd = std::clamp(steerCmd, -1.0f, 1.0f);
+
+    // Smooth steering
+    const float smoothing = 0.25f;
+    previousSteer_ += (steerCmd - previousSteer_) * (1.0f - smoothing);
+
+    // Throttle/brake
+    float absErr = std::fabs(error);
+    float throttle = std::lerp(kMaxThrottle, kMinThrottle, absErr);
+    if (!onCenterline) throttle = std::min(throttle, 0.4f);
+    float brake = absErr > kBrakeThreshold ? 0.35f : 0.0f;
+
+    out.steer = previousSteer_;
+    out.throttle = std::clamp(throttle, 0.0f, kMaxThrottle);
+    out.brake = brake;
     out.valid = true;
-    out.steer = blended;
-    out.throttle = throttle;
-    out.brake = 0.f;
     return out;
 }
