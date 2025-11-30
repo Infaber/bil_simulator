@@ -120,6 +120,17 @@ void App::setupScene() {
                                 .setHorizontalAlignment(HUD::HorizontalAlignment::CENTER)
                                 .setNormalizedPosition({0.5f,1.f})
                                 .setMargin({30,14}));
+
+    // Victory text (hidden initially)
+    TextGeometry::Options victoryOpts(font, 84.f, 8); // bigger victory font
+    victoryText_ = Text2D::create(victoryOpts, "VICTORY!");
+    victoryText_->setColor(Color::white);
+    hud_->add(victoryText_, HUD::Options().setVerticalAlignment(HUD::VerticalAlignment::CENTER)
+                                   .setHorizontalAlignment(HUD::HorizontalAlignment::CENTER)
+                                   .setNormalizedPosition({0.5f,0.5f}));
+    victoryText_->visible = false;
+
+    // Removed tint overlay as requested
 }
 
 void App::loadDefaultCar() {
@@ -172,8 +183,22 @@ void App::run() {
     canvas_.animate([&] {
         float dt = clock.getDelta();
 
+        // If victory reached, keep overlay and stop gameplay updates
+        const int coinsNow = coinManager_ ? coinManager_->coinCount() : 0;
+        if (state_ == AppState::Playing && coinsNow >= 20) {
+            state_ = AppState::Victory;
+            victoryShown_ = true;
+            if (victoryText_) {
+                victoryText_->visible = true;
+                hud_->needsUpdate(*victoryText_);
+            }
+        }
+
         CarInput effectiveInput = input_;
-        if (lineFollower_ && lineFollower_->isEnabled() && physics_) {
+        if (state_ == AppState::Victory) {
+            // Freeze physics and ignore input while showing victory
+            effectiveInput = CarInput{};
+        } else if (lineFollower_ && lineFollower_->isEnabled() && physics_) {
             auto autoInput = lineFollower_->update(*physics_, dt);
             if (autoInput.valid) {
                 effectiveInput.forward = autoInput.throttle > 0.1f;
@@ -191,9 +216,11 @@ void App::run() {
 #endif
 
         if (physics_) {
-            if ((++indexFrameCounter_ % 10) == 0) physics_->updateIndex();
-            physics_->applyInput(effectiveInput, dt);
-            physics_->step(dt);
+            if (state_ != AppState::Victory) {
+                if ((++indexFrameCounter_ % 10) == 0) physics_->updateIndex();
+                physics_->applyInput(effectiveInput, dt);
+                physics_->step(dt);
+            }
         }
 
         if (cameraController_) cameraController_->update(dt);
@@ -215,12 +242,12 @@ void App::run() {
                 spawnTimer = 0.0f;
             }
         }
-        // Coins: update and spawn occasionally
-        if (coinManager_ && carMesh_) {
+        // Coins: update and spawn occasionally only while playing
+        if (coinManager_ && carMesh_ && state_ != AppState::Victory) {
             coinManager_->update(carMesh_->position, dt);
             static float coinTimer = 0.f;
             coinTimer += dt;
-            if (coinTimer > 2.5f) { // spawn more frequently than powerups
+            if (coinTimer > 2.5f) {
                 float spawnZ = carMesh_->position.z + 25.0f;
                 float roadCenterX = envCfg_.curveAmp * std::sin(envCfg_.curveFreq * spawnZ);
                 coinManager_->spawnRandomCoin(spawnZ, roadCenterX);
@@ -242,6 +269,7 @@ void App::run() {
                 lastCoinCountHUD_ = count;
             }
             if (coinIcon_) hud_->needsUpdate(*coinIcon_);
+            if (victoryText_) hud_->needsUpdate(*victoryText_);
             const bool prevAutoClear = renderer_.autoClear;
             const bool prevAutoClearColor = renderer_.autoClearColor;
             renderer_.autoClear = false;

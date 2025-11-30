@@ -55,7 +55,7 @@ public:
 
 private:
     // Application state
-    enum class AppState { Playing };
+    enum class AppState { Playing, Victory };
     AppState state_{AppState::Playing};
 
     // Rendering core
@@ -89,6 +89,9 @@ private:
     std::shared_ptr<threepp::Mesh> hudDebugBox_; // debug overlay
     std::shared_ptr<threepp::Mesh> coinIcon_; // coin icon sprite/quad
     int lastCoinCountHUD_{-1};
+    // Victory overlay
+    std::shared_ptr<threepp::Text2D> victoryText_;
+    bool victoryShown_{false};
 
 #if THREEPP_AUDIO_AVAILABLE
     std::shared_ptr<threepp::AudioListener> audioListener_;
