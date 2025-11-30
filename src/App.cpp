@@ -58,7 +58,43 @@ App::App()
     loadDefaultCar();
 }
 
-App::~App() = default;
+App::~App() {
+    // Explicit cleanup in correct order to avoid access violations
+    // Stop any ongoing operations first
+    lineFollower_.reset();
+    wheelAnimator_.reset();
+    cameraController_.reset();
+
+    // Clear audio before removing objects
+#if THREEPP_AUDIO_AVAILABLE
+    engineAudio_.reset();
+    audioListener_.reset();
+#endif
+
+    // Clear game systems that reference scene/physics
+    coinManager_.reset();
+    powerupManager_.reset();
+    streamer_.reset();  // Must go before physics_ (holds physics pointer)
+
+    // Clear sky and HUD
+    sky_.reset();
+    hud_.reset();
+
+    // Clear physics last (other systems reference it)
+    physics_.reset();
+
+    // Clear scene objects
+    victoryText_.reset();
+    coinText_.reset();
+    coinIcon_.reset();
+    hudDebugBox_.reset();
+    lights_.reset();
+    carMesh_.reset();
+
+    // Finally clear scene and camera
+    scene_.reset();
+    camera_.reset();
+}
 
 void App::setupScene() {
     const Color skyColor = Color::skyblue;
