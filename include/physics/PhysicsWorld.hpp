@@ -1,5 +1,4 @@
 #pragma once
-
 #include <memory>
 #include <unordered_map>
 #include <unordered_set>
@@ -9,63 +8,67 @@
 #include "scene/Environment.hpp"
 #include <btBulletDynamicsCommon.h>
 
-// PhysicsWorld: manages Bullet world, car body, obstacles & simple arcade driving.
+// Bullet physics world: car body, obstacles, arcade driving
 class PhysicsWorld {
 public:
     explicit PhysicsWorld(std::shared_ptr<threepp::Scene> scene, const EnvironmentConfig& cfg);
     ~PhysicsWorld();
 
-    void updateIndex();                // refresh static obstacle bodies
+    void updateIndex();
     void setCarMesh(const std::shared_ptr<threepp::Group>& carMesh);
-    void resetCar();                   // place car at origin, zero velocity
-    void applyInput(const CarInput& input, float dt); // throttle / brake / steering
-    void step(float dt);               // advance simulation & sync visuals
-
-    void setPowerupManager(class PowerupManager* powerupMgr) { powerupManager_ = powerupMgr; }
-    void applyJumpForce(float force);  // upward impulse
+    void resetCar();
+    void applyInput(const CarInput& input, float dt);
+    void step(float dt);
+    void setPowerupManager(class PowerupManager* pm) { powerupManager_ = pm; }
+    void applyJumpForce(float force);
     void setCollisionCallback(std::function<void()> cb) { onCollision_ = std::move(cb); }
-    [[nodiscard]] bool getCarTransform(btTransform& out) const; // fetch rigid body transform
-
-    // Simple raycast: returns true if hit, and outputs hit point & fraction [0..1]
+    [[nodiscard]] bool getCarTransform(btTransform& out) const;
     bool raycast(const btVector3& from, const btVector3& to, btVector3& hitPoint, float& fraction) const;
-
-    // Sensor colliders management
     void addSensorBody(btRigidBody* body);
     void removeSensorBody(btRigidBody* body);
-
-    // Raycast straight down from position; returns hit user index or -1 if none
     int raycastDownTag(const btVector3& origin, float maxDist) const;
+    float popCollisionDamage() { float d = pendingDamage_; pendingDamage_ = 0.f; return d; }
 
 private:
     std::shared_ptr<threepp::Scene> scene_;
-    EnvironmentConfig cfg_{};
+    EnvironmentConfig cfg_;
 
     // Bullet core
-    btDefaultCollisionConfiguration* collisionCfg_{}; btCollisionDispatcher* dispatcher_{}; btBroadphaseInterface* broadphase_{}; btSequentialImpulseConstraintSolver* solver_{}; btDiscreteDynamicsWorld* world_{};
+    btDefaultCollisionConfiguration* collisionCfg_{};
+    btCollisionDispatcher* dispatcher_{};
+    btBroadphaseInterface* broadphase_{};
+    btSequentialImpulseConstraintSolver* solver_{};
+    btDiscreteDynamicsWorld* world_{};
 
-    // Ground plane
+    // Ground
     btCollisionShape* groundShape_{}; btRigidBody* groundBody_{};
 
-    // Static obstacles (by Mesh address)
+    // Static obstacles
     struct StaticEntry { const threepp::Mesh* mesh{}; btCollisionShape* shape{}; btRigidBody* body{}; };
     std::unordered_map<const threepp::Mesh*, StaticEntry> statics_;
 
     // Car
-    std::shared_ptr<threepp::Group> carMesh_{}; btCollisionShape* carShape_{}; btRigidBody* carBody_{}; float carHalfHeight_{0.5f};
-    float carMass_{1200.f}; float carMaxSpeed_{100.f}; float carAccel_{50.f}; float carBrake_{30.f}; float carTurnRate_{3.f};
-    float knockCooldown_{0.f};
+    std::shared_ptr<threepp::Group> carMesh_{};
+    btCollisionShape* carShape_{};
+    btRigidBody* carBody_{};
+    float carHalfHeight_{0.5f};
+    float carMass_{1200.f}, carMaxSpeed_{100.f}, carAccel_{50.f}, carBrake_{30.f}, carTurnRate_{3.f};
+    float knockCooldown_{};
 
     // Powerups
-    class PowerupManager* powerupManager_{nullptr};
+    class PowerupManager* powerupManager_{};
 
     // Suspension (visual only)
-    struct WheelRay { threepp::Vector3 localPos{0,0,0}; float radius{0.35f}; float restLength{0.35f}; float compression{0.f}; };
-    WheelRay wheels_[4]{}; bool wheelsInit_{false};
-    CarInput lastInput_{}; float lastLongSpeed_{0.f};
+    struct WheelRay { threepp::Vector3 localPos{}; float radius{0.35f}, restLength{0.35f}, compression{}; };
+    WheelRay wheels_[4];
+    bool wheelsInit_{};
+    CarInput lastInput_{};
+    float lastLongSpeed_{};
 
-    std::function<void()> onCollision_{};
+    std::function<void()> onCollision_;
+    float pendingDamage_{};
+    std::vector<btRigidBody*> sensorBodies_;
 
-    // Helpers
     static bool isObstacle(const threepp::Object3D& obj);
     void ensureStaticBody(threepp::Mesh& mesh);
     void pruneMissingStatics(const std::unordered_set<const threepp::Mesh*>& current);
@@ -77,6 +80,4 @@ private:
     void adjustCarHeight(float dt);
     void syncCarVisuals(float dt);
     void updateSuspensionTilt(float dt);
-
-    std::vector<btRigidBody*> sensorBodies_{};
 };

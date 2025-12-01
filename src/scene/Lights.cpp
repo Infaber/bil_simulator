@@ -1,77 +1,56 @@
 #include "scene/Lights.hpp"
+#include <threepp/threepp.hpp>
 
 using namespace threepp;
 
-// Single moving sun offset relative to car to keep ground & road lit uniformly
-namespace { const Vector3 kSunOffset(40.f, 80.f, 40.f); }
-
 std::shared_ptr<Group> createLights() {
-    auto g = Group::create();
+    auto group = Group::create();
 
-    auto ambient = AmbientLight::create(Color::white, 0.5f);
-    g->add(ambient);
+    // Ambient light
+    auto ambient = AmbientLight::create(0xffffff, 0.4f);
+    group->add(ambient);
 
-    auto sun = DirectionalLight::create(Color::white, 1.0f);
-    sun->position.set(kSunOffset.x, kSunOffset.y, kSunOffset.z); // initial (car assumed at origin)
+    // Directional light (sun)
+    auto sun = DirectionalLight::create(0xfff5e6, 1.2f);
+    sun->position.set(50, 100, 50);
     sun->castShadow = true;
+    sun->shadow->mapSize.set(4096, 4096);
 
-    if (sun->shadow && sun->shadow->camera) {
-        if (auto* ortho = dynamic_cast<OrthographicCamera*>(sun->shadow->camera.get())) {
-            // Frustum sized to keep nearby streamed chunks lit & shadowed
-            ortho->left = -70.f; ortho->right = 70.f;
-            ortho->top = 90.f;  ortho->bottom = -30.f;
-            sun->shadow->mapSize.set(1536, 1536);
-            sun->shadow->bias = -0.0002f;
-            ortho->updateProjectionMatrix();
-        }
+    // Configure shadow camera
+    if (auto shadowCam = sun->shadow->camera->as<OrthographicCamera>()) {
+        shadowCam->left = -60;
+        shadowCam->right = 60;
+        shadowCam->top = 60;
+        shadowCam->bottom = -60;
+        shadowCam->nearPlane = 10;
+        shadowCam->farPlane = 300;
+        shadowCam->updateProjectionMatrix();
     }
+    sun->shadow->bias = -0.0005f;
 
-    sun->lookAt(Vector3(0,0,0));
-    g->add(sun);
-    return g;
+    group->add(sun);
+
+    return group;
 }
 
 void updateSunLight(std::shared_ptr<Group>& lights, const Vector3& carPos) {
     if (!lights) return;
-    DirectionalLight* sun = nullptr;
-    for (auto* child : lights->children) {
-        sun = dynamic_cast<DirectionalLight*>(child);
-        if (sun) break;
-    }
-    if (!sun) return;
 
-    // Move light with car maintaining diagonal offset
-    sun->position.set(carPos.x + kSunOffset.x, carPos.y + kSunOffset.y, carPos.z + kSunOffset.z);
+    // Find and update directional light
+    for (auto& child : lights->children) {
+        if (auto dirLight = child->as<DirectionalLight>()) {
+            // Update light position to follow car
+            dirLight->position.set(carPos.x + 50, 100, carPos.z + 50);
+            dirLight->lookAt(carPos);
 
-    // Update target (using helper object) to match car for consistent direction
-    Object3D* targetObj = nullptr;
-    for (auto* child : lights->children) if (child->name == "SUN_TARGET") { targetObj = child; break; }
-    if (!targetObj) {
-        auto helper = Object3D::create();
-        helper->name = "SUN_TARGET";
-        helper->position.copy(carPos);
-        lights->add(helper);
-        targetObj = helper.get();
-    }
-    targetObj->position.copy(carPos);
-    sun->setTarget(*targetObj);
-    sun->lookAt(targetObj->position);
-
-    // Increase shadow quality near vehicle: tighter frustum & higher resolution
-    if (sun->shadow && sun->shadow->camera) {
-        if (auto* ortho = dynamic_cast<OrthographicCamera*>(sun->shadow->camera.get())) {
-            // Tighter bounds for denser shadow texels (focus around car)
-            ortho->left = -50.f; ortho->right = 50.f;
-            ortho->top = 70.f;  ortho->bottom = -20.f;
-            // High-res shadow map (consider lowering if performance drops)
-            sun->shadow->mapSize.set(4096, 4096);
-            // Bias tuning: reduce shadow acne without floating
-            sun->shadow->bias = -0.0001f;
-            // Normal bias to push shadow receiver slightly along normal for sharper contact without acne
-            sun->shadow->normalBias = 0.5f;
-            // Radius for slight softening (PCF kernel)
-            sun->shadow->radius = 2.f;
-            ortho->updateProjectionMatrix();
+            // Update shadow camera
+            if (auto shadowCam = dirLight->shadow->camera->as<OrthographicCamera>()) {
+                shadowCam->position.copy(dirLight->position);
+                shadowCam->lookAt(carPos);
+                shadowCam->updateMatrixWorld();
+            }
+            break;
         }
     }
 }
+

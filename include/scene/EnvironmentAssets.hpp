@@ -14,8 +14,7 @@ public:
     std::shared_ptr<threepp::Object3D> makeTreeInstance() const;
 
 private:
-    bool enableBuildings_{true};
-    bool enableTrees_{true};
+    bool enableBuildings_{true}, enableTrees_{true};
     mutable std::mt19937 rng_;
     std::shared_ptr<threepp::BufferGeometry> sharedBox_, sharedCylinder_, sharedSphere_, sharedPlane_;
     std::shared_ptr<threepp::MeshPhongMaterial> trunkMat_, leafMat_;
@@ -25,3 +24,4 @@ private:
     std::shared_ptr<threepp::Object3D> createProceduralBuilding() const;
     std::shared_ptr<threepp::Object3D> createProceduralTree() const;
 };
+

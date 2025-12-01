@@ -1,5 +1,4 @@
 #pragma once
-
 #include <threepp/threepp.hpp>
 #include <memory>
 #include <vector>
@@ -8,23 +7,23 @@
 struct CoinItem {
     threepp::Vector3 position{};
     std::shared_ptr<threepp::Object3D> mesh;
-    float initialY{0.f};
-    float animTime{0.f};
-    bool collected{false};
+    float initialY{}, animTime{};
+    bool collected{};
 };
 
 class CoinManager {
 public:
     explicit CoinManager(threepp::Scene& scene);
-    void update(const threepp::Vector3& carPosition, float dt);
-    void spawnCoin(const threepp::Vector3& position);
+    void update(const threepp::Vector3& carPos, float dt);
+    void spawnCoin(const threepp::Vector3& pos);
     void spawnRandomCoin(float roadZ, float roadCenterX);
+    void reset();
     [[nodiscard]] int coinCount() const { return coinCount_; }
-    void resetCount() { coinCount_ = 0; }
+
 private:
     threepp::Scene& scene_;
     std::vector<CoinItem> coins_;
     std::mt19937 rng_;
-    int coinCount_{0};
+    int coinCount_{};
     std::shared_ptr<threepp::Object3D> loadCoinModel();
 };

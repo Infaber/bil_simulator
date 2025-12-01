@@ -2,17 +2,10 @@
 #include <threepp/threepp.hpp>
 
 struct EnvironmentConfig {
-    float groundSize = 400.f;
-    float roadWidth = 14.f;
-    float curbHeight = 0.20f;
-    float curbWidth = 0.50f;
-    float sidewalkWidth = 2.50f;
-    bool curved = true;
-    float curveAmp = 6.f;
-    float curveFreq = 0.015f;
-    float roadSegment = 8.f;
-    bool addBuildings = true; int minBuildingsPerCell = 1; int maxBuildingsPerCell = 4;
-    bool addTrees = true; int treeCount = 300; float treeTargetHeight = 16.f;
-    float buildingTargetHeight = 18.f;
-    bool addGrass = true; int grassStrandsPerChunk = 35; float grassTargetHeight = 1.2f;
+    float groundSize{400.f}, roadWidth{14.f}, curbHeight{0.2f}, curbWidth{0.5f}, sidewalkWidth{2.5f};
+    bool curved{true};
+    float curveAmp{6.f}, curveFreq{0.015f}, roadSegment{8.f};
+    bool addBuildings{true}, addTrees{true}, addGrass{true};
+    int minBuildingsPerCell{1}, maxBuildingsPerCell{4}, treeCount{300}, grassStrandsPerChunk{35};
+    float treeTargetHeight{16.f}, buildingTargetHeight{18.f}, grassTargetHeight{1.2f};
 };

@@ -1,232 +1,138 @@
 #include "scene/EnvironmentAssets.hpp"
 #include <threepp/threepp.hpp>
+#include <threepp/loaders/TextureLoader.hpp>
 #include <random>
-#include <vector>
-#include <string>
 #include <filesystem>
-#include "threepp/loaders/TextureLoader.hpp"
-#include <iostream>
 
 using namespace threepp;
 namespace fs = std::filesystem;
 
-EnvironmentAssets::EnvironmentAssets()
-    : rng_(std::random_device{}()) {}
+EnvironmentAssets::EnvironmentAssets() : rng_(std::random_device{}()) {}
 
 void EnvironmentAssets::load() {
-    // Enable categories
-    enableBuildings_ = true;
-    enableTrees_ = true;
+    enableBuildings_ = enableTrees_ = true;
 
-    // Shared geometries
-    sharedBox_ = BoxGeometry::create(1.f, 1.f, 1.f);
-    sharedCylinder_ = CylinderGeometry::create(1.f, 1.f, 1.f, 8);
-    sharedSphere_ = SphereGeometry::create(1.f, 12, 10);
-    sharedPlane_ = PlaneGeometry::create(1.f, 1.f);
+    sharedBox_ = BoxGeometry::create(1.f,1.f,1.f);
+    sharedCylinder_ = CylinderGeometry::create(1.f,1.f,1.f,8);
+    sharedSphere_ = SphereGeometry::create(1.f,12,10);
+    sharedPlane_ = PlaneGeometry::create(1.f,1.f);
 
-    // Building palette materials (reused across instances)
     buildingMats_.clear();
-    {
-        Color palette[4] = {
-            Color(0.8f, 0.2f, 0.2f),
-            Color(0.2f, 0.6f, 0.9f),
-            Color(0.9f, 0.75f, 0.2f),
-            Color(0.6f, 0.6f, 0.6f)
-        };
-        for (const auto& c : palette) {
-            auto m = MeshPhongMaterial::create();
-            m->color = c;
-            m->shininess = 20;
-            buildingMats_.push_back(m);
-        }
+    Color palette[] = {{0.8f,0.2f,0.2f},{0.2f,0.6f,0.9f},{0.9f,0.75f,0.2f},{0.6f,0.6f,0.6f}};
+    for (const auto& c : palette) {
+        auto m = MeshPhongMaterial::create(); m->color = c; m->shininess = 20;
+        buildingMats_.push_back(m);
     }
 
-    // Tree materials; try load optional textures
-    trunkMat_ = MeshPhongMaterial::create();
-    trunkMat_->color = Color(0.4f, 0.25f, 0.1f);
-
-    leafMat_ = MeshPhongMaterial::create();
-    leafMat_->color = Color(0.1f, 0.5f, 0.15f);
-    leafBillboardMat_ = MeshBasicMaterial::create();
-    leafBillboardMat_->color = Color(0.1f, 0.5f, 0.15f);
+    trunkMat_ = MeshPhongMaterial::create(); trunkMat_->color = {0.4f,0.25f,0.1f};
+    leafMat_ = MeshPhongMaterial::create(); leafMat_->color = {0.1f,0.5f,0.15f};
+    leafBillboardMat_ = MeshBasicMaterial::create(); leafBillboardMat_->color = {0.1f,0.5f,0.15f};
 
 #ifndef PROJECT_SOURCE_DIR
 #define PROJECT_SOURCE_DIR ""
 #endif
-    const fs::path root{std::string(PROJECT_SOURCE_DIR)};
-    const fs::path treeDir = root / "assets" / "environment" / "trees" / "Tree1";
-
+    const fs::path root{std::string(PROJECT_SOURCE_DIR)}, treeDir = root/"assets"/"environment"/"trees"/"Tree1";
     try {
         TextureLoader tl;
-        // Try known leaf textures
-        const char* leafCandidates[] = {
-            "Leaves0120_35_S.png",
-            "Leaves0142_4_S.png",
-            "Leaves0156_1_S.png"
-        };
+        const char* leafCandidates[] = {"Leaves0120_35_S.png","Leaves0142_4_S.png","Leaves0156_1_S.png"};
         for (const char* name : leafCandidates) {
-            const auto p = treeDir / name;
-            if (fs::exists(p)) {
-                leafTex_ = tl.load(p.generic_string(), /*flipY*/ false);
-                // Note: wrapping/repeat/anisotropy settings omitted for API compatibility
-                break;
-            }
+            const auto p = treeDir/name;
+            if (fs::exists(p)) { leafTex_ = tl.load(p.generic_string(), false); break; }
         }
-        // Try known bark textures
-        const char* barkCandidates[] = {
-            "BarkDecidious0143_5_S.jpg",
-            "BarkDecidious0194_7_S.jpg"
-        };
+        const char* barkCandidates[] = {"BarkDecidious0143_5_S.jpg","BarkDecidious0194_7_S.jpg"};
         for (const char* name : barkCandidates) {
-            const auto p = treeDir / name;
-            if (fs::exists(p)) {
-                barkTex_ = tl.load(p.generic_string(), /*flipY*/ false);
-                // Note: wrapping/repeat/anisotropy settings omitted for API compatibility
-                break;
-            }
+            const auto p = treeDir/name;
+            if (fs::exists(p)) { barkTex_ = tl.load(p.generic_string(), false); break; }
         }
         if (leafTex_) {
-            leafMat_->map = leafTex_;
-            leafMat_->color = Color::white; // let texture drive color
-            leafMat_->alphaTest = 0.5f;     // cutout for foliage
-            leafMat_->transparent = false;  // prefer alphaTest-only for better performance
-            leafMat_->side = Side::Double;
-
-            leafBillboardMat_->map = leafTex_;
-            leafBillboardMat_->color = Color::white;
-            leafBillboardMat_->alphaTest = 0.5f;
-            leafBillboardMat_->transparent = false;
-            leafBillboardMat_->side = Side::Double;
-            std::cout << "[EnvAssets] Leaf texture loaded." << std::endl;
-        } else {
-            std::cout << "[EnvAssets] Leaf texture not found, using solid color." << std::endl;
+            leafMat_->map = leafTex_; leafMat_->color = Color::white; leafMat_->alphaTest=0.5f;
+            leafMat_->transparent=false; leafMat_->side=Side::Double;
+            leafBillboardMat_->map = leafTex_; leafBillboardMat_->color = Color::white;
+            leafBillboardMat_->alphaTest=0.5f; leafBillboardMat_->transparent=false; leafBillboardMat_->side=Side::Double;
         }
-        if (barkTex_) {
-            trunkMat_->map = barkTex_;
-            trunkMat_->color = Color::white;
-            std::cout << "[EnvAssets] Bark texture loaded." << std::endl;
-        } else {
-            std::cout << "[EnvAssets] Bark texture not found, using solid color." << std::endl;
-        }
-    } catch (...) {
-        // Textures optional; keep solid-color materials
-    }
+        if (barkTex_) { trunkMat_->map = barkTex_; trunkMat_->color = Color::white; }
+    } catch(...) {}
 }
 
 bool EnvironmentAssets::hasBuildings() const { return enableBuildings_; }
 bool EnvironmentAssets::hasTrees() const { return enableTrees_; }
 
-std::shared_ptr<threepp::Object3D> EnvironmentAssets::makeBuildingInstance() const {
-    if (!hasBuildings()) return nullptr;
-    return createProceduralBuilding();
+std::shared_ptr<Object3D> EnvironmentAssets::makeBuildingInstance() const {
+    return enableBuildings_ ? createProceduralBuilding() : nullptr;
 }
 
-std::shared_ptr<threepp::Object3D> EnvironmentAssets::makeTreeInstance() const {
-    if (!hasTrees()) return nullptr;
-    return createProceduralTree();
+std::shared_ptr<Object3D> EnvironmentAssets::makeTreeInstance() const {
+    return enableTrees_ ? createProceduralTree() : nullptr;
 }
 
-std::shared_ptr<threepp::Object3D> EnvironmentAssets::createProceduralBuilding() const {
-    // Randomized simple building: base box + optional roof/cone
-    std::uniform_real_distribution<float> wdist(8.f, 16.f);
-    std::uniform_real_distribution<float> ddist(8.f, 16.f);
-    std::uniform_real_distribution<float> hdist(10.f, 30.f);
-    std::uniform_real_distribution<float> roofH(1.0f, 3.0f);
-    std::uniform_int_distribution<int> roofType(0, 2); // 0=none,1=box,2=cone
-    std::uniform_int_distribution<size_t> colorPick(0, buildingMats_.empty() ? 0 : static_cast<unsigned int>(buildingMats_.size() - 1));
+std::shared_ptr<Object3D> EnvironmentAssets::createProceduralBuilding() const {
+    std::uniform_real_distribution<float> widthDist(5.f,15.f), heightDist(8.f,30.f), depthDist(5.f,15.f);
+    std::uniform_int_distribution<size_t> matDist(0, buildingMats_.size()-1);
 
-    const float w = wdist(rng_);
-    const float d = ddist(rng_);
-    const float h = hdist(rng_);
+    const float w=widthDist(rng_), h=heightDist(rng_), d=depthDist(rng_);
+    auto grp = Group::create();
+    auto body = Mesh::create(sharedBox_, buildingMats_[matDist(rng_)]);
+    body->scale.set(w,h,d); body->position.y = h*0.5f;
+    body->castShadow = body->receiveShadow = true;
+    grp->add(body);
 
-    auto group = Group::create();
+    // Roof
+    auto roof = Mesh::create(sharedBox_, buildingMats_[matDist(rng_)]);
+    roof->scale.set(w*1.05f,h*0.08f,d*1.05f); roof->position.y = h + h*0.04f;
+    roof->castShadow = roof->receiveShadow = true;
+    grp->add(roof);
 
-    // Base
-    std::shared_ptr<MeshPhongMaterial> baseMat;
-    if (!buildingMats_.empty()) baseMat = buildingMats_[colorPick(rng_)]; else baseMat = MeshPhongMaterial::create();
-    auto base = Mesh::create(sharedBox_ ? sharedBox_ : BoxGeometry::create(1.f,1.f,1.f), baseMat);
-    base->name = "ASSET_OBST_BUILDING";
-    base->scale.set(w, h, d);
-    base->position.set(0.f, h * 0.5f, 0.f);
-    base->castShadow = true; base->receiveShadow = true;
-    group->add(base);
+    // Window details
+    std::uniform_int_distribution<int> windowsDist(2,5);
+    const int numWindows = windowsDist(rng_);
+    auto windowMat = MeshPhongMaterial::create();
+    windowMat->color = {0.2f,0.2f,0.3f}; windowMat->emissive = {0.4f,0.4f,0.2f}; windowMat->emissiveIntensity=0.3f;
 
-    // Optional roof
-    const int rt = roofType(rng_);
-    if (rt == 1) {
-        auto rMat = MeshPhongMaterial::create(); rMat->color = Color(0.5f, 0.5f, 0.55f); rMat->shininess = 25;
-        auto roof = Mesh::create(sharedBox_ ? sharedBox_ : BoxGeometry::create(1.f,1.f,1.f), rMat);
-        roof->name = "ASSET_OBST_BUILDING";
-        const float rh = roofH(rng_);
-        roof->scale.set(w * 0.9f, rh, d * 0.9f);
-        roof->position.set(0.f, h + rh * 0.5f, 0.f);
-        roof->castShadow = true; roof->receiveShadow = true;
-        group->add(roof);
-    } else if (rt == 2) {
-        auto rMat = MeshPhongMaterial::create(); rMat->color = Color(0.4f, 0.4f, 0.45f); rMat->shininess = 25;
-        const float rh = roofH(rng_);
-        // Use a dedicated cone geometry (top radius 0) for correct shape; cost is occasional
-        auto rGeo = CylinderGeometry::create(0.f, std::max(w, d) * 0.35f, rh, 8);
-        auto roof = Mesh::create(rGeo, rMat);
-        roof->name = "ASSET_OBST_BUILDING";
-        roof->position.set(0.f, h + rh * 0.5f, 0.f);
-        roof->castShadow = true; roof->receiveShadow = true;
-        group->add(roof);
+    for (int i=0; i<numWindows; ++i) {
+        std::uniform_real_distribution<float> xDist(-w*0.4f,w*0.4f), yDist(h*0.2f,h*0.8f);
+        auto win = Mesh::create(BoxGeometry::create(w*0.15f,h*0.1f,0.05f), windowMat);
+        win->position.set(xDist(rng_), yDist(rng_), d*0.51f);
+        win->castShadow = false; win->receiveShadow = false;
+        grp->add(win);
     }
-
-    return group;
+    return grp;
 }
 
-std::shared_ptr<threepp::Object3D> EnvironmentAssets::createProceduralTree() const {
-    std::uniform_real_distribution<float> hdist(4.f, 8.f);
-    std::uniform_real_distribution<float> crownR(2.f, 4.f);
+std::shared_ptr<Object3D> EnvironmentAssets::createProceduralTree() const {
+    std::uniform_real_distribution<float> heightDist(6.f,12.f), trunkRadiusDist(0.2f,0.5f);
+    std::uniform_real_distribution<float> crownRadiusDist(2.f,4.f), crownHeightDist(3.f,6.f);
 
-    const float totalH = hdist(rng_);
-    const float trunkH = totalH * 0.6f;
-    const float trunkR = totalH * 0.06f;
-    const float cR = crownR(rng_);
+    const float totalH=heightDist(rng_), trunkH=totalH*0.55f, trunkR=trunkRadiusDist(rng_);
+    const float crownR=crownRadiusDist(rng_), crownH=crownHeightDist(rng_);
 
-    auto group = Group::create();
+    auto grp = Group::create();
 
-    // Trunk (cheap cylinder scaled)
-    auto trunk = Mesh::create(sharedCylinder_ ? sharedCylinder_ : CylinderGeometry::create(1.f,1.f,1.f,8), trunkMat_);
-    trunk->name = "ASSET_OBST_TREE";
-    trunk->scale.set(trunkR, trunkH, trunkR);
-    trunk->position.set(0.f, trunkH * 0.5f, 0.f);
-    trunk->receiveShadow = true;
-    group->add(trunk);
+    // Trunk
+    auto trunk = Mesh::create(sharedCylinder_, trunkMat_);
+    trunk->scale.set(trunkR, trunkH*0.5f, trunkR); trunk->position.y = trunkH*0.5f;
+    trunk->castShadow = trunk->receiveShadow = true;
+    grp->add(trunk);
 
-    if (leafTex_ && sharedPlane_) {
-        // Billboard foliage: two crossed quads for low-poly canopy
-        const float w = cR * 2.2f; // a bit wider than radius
-        const float h = cR * 2.0f;
-        const float yCenter = trunkH + cR * 0.9f;
+    // Crown (ellipsoid)
+    auto crown = Mesh::create(sharedSphere_, leafMat_);
+    crown->scale.set(crownR, crownH*0.5f, crownR); crown->position.y = trunkH + crownH*0.3f;
+    crown->castShadow = crown->receiveShadow = true;
+    grp->add(crown);
 
-        auto quadA = Mesh::create(sharedPlane_, leafBillboardMat_ ? leafBillboardMat_ : MeshBasicMaterial::create());
-        quadA->name = "ASSET_OBST_TREE";
-        quadA->scale.set(w, h, 1.f);
-        quadA->position.set(0.f, yCenter, 0.f);
-        quadA->castShadow = false;
-        quadA->receiveShadow = false;
-        group->add(quadA);
-
-        auto quadB = Mesh::create(sharedPlane_, leafBillboardMat_ ? leafBillboardMat_ : MeshBasicMaterial::create());
-        quadB->name = "ASSET_OBST_TREE";
-        quadB->scale.set(w, h, 1.f);
-        quadB->position.set(0.f, yCenter, 0.f);
-        quadB->rotation.y = math::PI * 0.5f; // 90 degrees
-        quadB->castShadow = false;
-        quadB->receiveShadow = false;
-        group->add(quadB);
-    } else {
-        // Fallback spherical crown
-        auto crown = Mesh::create(sharedSphere_ ? sharedSphere_ : SphereGeometry::create(1.f,12,10), leafMat_);
-        crown->name = "ASSET_OBST_TREE";
-        crown->scale.set(cR, cR, cR);
-        crown->position.set(0.f, trunkH + cR * 0.9f, 0.f);
-        crown->castShadow = true;
-        group->add(crown);
+    // Optionally add billboard leaves for texture variety
+    if (leafBillboardMat_ && leafTex_) {
+        std::uniform_int_distribution<int> billboardDist(2,4);
+        const int numBillboards = billboardDist(rng_);
+        for (int i=0; i<numBillboards; ++i) {
+            auto billboard = Mesh::create(sharedPlane_, leafBillboardMat_);
+            std::uniform_real_distribution<float> angleDist(0.f, math::PI*2.f), offsetDist(-crownR*0.5f, crownR*0.5f);
+            billboard->scale.set(crownR*1.2f, crownH*0.8f, 1.f);
+            billboard->position.set(offsetDist(rng_), trunkH+crownH*0.3f+offsetDist(rng_)*0.3f, offsetDist(rng_));
+            billboard->rotation.y = angleDist(rng_);
+            billboard->castShadow = false; billboard->receiveShadow = false;
+            grp->add(billboard);
+        }
     }
-
-    return group;
+    return grp;
 }
+

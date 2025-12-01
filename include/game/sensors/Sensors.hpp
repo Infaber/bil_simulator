@@ -11,68 +11,47 @@ struct EnvironmentConfig;
 
 namespace sensors {
 
-struct Sample {
-    bool hit{false};
-    btVector3 point{0, 0, 0};
-    btVector3 normal{0, 1, 0};
-    float distance{0.f};
-};
+struct Sample { bool hit{}; btVector3 point{}, normal{0,1,0}; float distance{}; };
 
-// DistanceSensor: casts a ray from origin in direction, returns hit info
+// Ray-based distance measurement
 class DistanceSensor {
 public:
-    DistanceSensor() = default;
-    explicit DistanceSensor(const PhysicsWorld* world) : world_(world) {}
-
-    void setWorld(const PhysicsWorld* world) { world_ = world; }
+    explicit DistanceSensor(const PhysicsWorld* w = nullptr) : world_(w) {}
+    void setWorld(const PhysicsWorld* w) { world_ = w; }
     Sample raycast(const btVector3& origin, const btVector3& dir, float maxDist) const;
-
 private:
-    const PhysicsWorld* world_{nullptr};
+    const PhysicsWorld* world_{};
 };
 
-// LidarSensor: simple planar sweep in XZ around car
+// Planar LIDAR sweep around vehicle
 class LidarSensor {
 public:
-    LidarSensor() = default;
-    explicit LidarSensor(const PhysicsWorld* world) : world_(world) {}
-
-    void setWorld(const PhysicsWorld* world) { world_ = world; }
+    explicit LidarSensor(const PhysicsWorld* w = nullptr) : world_(w) {}
+    void setWorld(const PhysicsWorld* w) { world_ = w; }
     std::vector<float> sweep(const btTransform& carTr, float arcDeg, int samples, float maxDist) const;
-
 private:
-    const PhysicsWorld* world_{nullptr};
+    const PhysicsWorld* world_{};
 };
 
-// ColorSensor: samples color of ground by reading material color on the scene mesh below
-// Here we approximate using EnvironmentConfig: white center line at road center.
+// Detect white centerline proximity
 class ColorSensor {
 public:
-    ColorSensor() = default;
-    ColorSensor(const TerrainStreamer* streamer, const EnvironmentConfig* cfg)
-        : streamer_(streamer), cfg_(cfg) {}
-
-    void setStreamer(const TerrainStreamer* streamer) { streamer_ = streamer; }
-    void setConfig(const EnvironmentConfig* cfg) { cfg_ = cfg; }
-
-    // Returns [0,1] intensity representing how close (x,z) is to the white center line
-    float sampleCenterLine(float x, float z) const;
-
+    ColorSensor(const TerrainStreamer* s = nullptr, const EnvironmentConfig* c = nullptr) : streamer_(s), cfg_(c) {}
+    void setStreamer(const TerrainStreamer* s) { streamer_ = s; }
+    void setConfig(const EnvironmentConfig* c) { cfg_ = c; }
+    float sampleCenterLine(float x, float z) const; // [0,1] white line intensity
 private:
-    const TerrainStreamer* streamer_{nullptr};
-    const EnvironmentConfig* cfg_{nullptr};
+    const TerrainStreamer* streamer_{}; const EnvironmentConfig* cfg_{};
 };
 
-// CameraSensor: minimal wrapper around threepp camera to get forward vector
+// Camera forward vector
 class CameraSensor {
 public:
-    explicit CameraSensor(std::shared_ptr<threepp::PerspectiveCamera> cam) : cam_(std::move(cam)) {}
-
+    explicit CameraSensor(std::shared_ptr<threepp::PerspectiveCamera> c) : cam_(std::move(c)) {}
     threepp::Vector3 forward() const;
     std::shared_ptr<threepp::PerspectiveCamera> camera() const { return cam_; }
-
 private:
     std::shared_ptr<threepp::PerspectiveCamera> cam_;
 };
 
-} // namespace sensors
+}
