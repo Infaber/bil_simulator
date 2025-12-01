@@ -25,4 +25,5 @@ private:
     std::shared_ptr<threepp::PerspectiveCamera> camera_;
     bool enabled_{};
     float previousSteer_{}, integralError_{}, lastError_{};
+    float smoothSteer_{}, integral_{}, prevError_{};
 };
