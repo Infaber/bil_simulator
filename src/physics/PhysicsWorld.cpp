@@ -240,8 +240,12 @@ void PhysicsWorld::adjustCarHeight(float dt) {
     btTransform tr; carBody_->getMotionState()->getWorldTransform(tr);
     btVector3 pos = tr.getOrigin();
     float targetY = heightAt(pos.x(), pos.z()) + carHalfHeight_;
-    pos.setY(targetY); tr.setOrigin(pos);
-    carBody_->setWorldTransform(tr); carBody_->getMotionState()->setWorldTransform(tr);
+
+    // Only snap to ground if car is at or below ground level (allows jumping)
+    if (pos.y() <= targetY + 0.01f) {
+        pos.setY(targetY); tr.setOrigin(pos);
+        carBody_->setWorldTransform(tr); carBody_->getMotionState()->setWorldTransform(tr);
+    }
 }
 
 void PhysicsWorld::syncCarVisuals(float dt) {
