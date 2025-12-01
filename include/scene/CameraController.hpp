@@ -6,7 +6,7 @@
 
 class CameraController {
 public:
-    enum class CameraMode { ThirdPersonBack, ThirdPersonFront, FirstPerson };
+    enum class CameraMode { ThirdPersonBack, ThirdPersonFront, FirstPerson, CinematicWheelSide, CinematicFrontFacing };
 
     CameraController(std::shared_ptr<threepp::PerspectiveCamera> cam, std::shared_ptr<threepp::Object3D> target,
                      float dist = 10.f, float h = 5.f, float speed = 3.f)
@@ -15,7 +15,7 @@ public:
 
     void setTarget(std::shared_ptr<threepp::Object3D> t) { target_ = std::move(t); }
     void setParams(float d, float h, float s) { distance_=d; height_=h; speed_=s; thirdDistance_=d; thirdHeight_=h; }
-    void setMode(CameraMode m);
+    void setMode(CameraMode m) const;
     void cycleMode();
     void togglePerspective();
     void update(float dt) const;
@@ -27,6 +27,15 @@ public:
     float thirdDistance_{9.f}, thirdHeight_{-3.f}, thirdFov_{60.f};
     float frontDistance_{7.f}, frontHeight_{4.2f}, frontFov_{60.f};
     float fpHeight_{3.5f}, fpForward_{8.f}, fpFov_{60.f};
+
+    // Cinematic parameters
+    float wheelSideOffset_{2.f}, wheelSideHeight_{0.8f}, wheelForwardLook_{100.f};
+    float cinematicFov_{60.f};
+
+    // Front-facing cinematic shot state
+    mutable threepp::Vector3 lockedPos_;
+    mutable bool frontShotActive_{false};
+    mutable float frontShotTimer_{0.0f};
 
 private:
     bool useAlt_{};

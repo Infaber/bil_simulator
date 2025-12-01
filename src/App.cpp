@@ -10,11 +10,8 @@
 #include "game/CoinManager.hpp"
 #include "EngineAudio.hpp"
 #include "InputHandler.hpp"
-#include <threepp/objects/HUD.hpp>
-#include <threepp/objects/Text.hpp>
-#include <threepp/loaders/FontLoader.hpp>
-#include <threepp/loaders/TextureLoader.hpp>
 #include <cmath>
+#include "game/HUDManager.hpp"
 
 using namespace threepp;
 
@@ -42,7 +39,7 @@ App::App()
 
     canvas_.onWindowResize([this](WindowSize size) {
         camera_->aspect = size.aspect(); camera_->updateProjectionMatrix(); renderer_.setSize(size);
-        if (hud_) hud_->setSize({size.width(), size.height()});
+        if (hudManager_) hudManager_->resize(size.width(), size.height());
     });
 
 #if THREEPP_AUDIO_AVAILABLE
@@ -59,8 +56,8 @@ App::~App() {
     engineAudio_.reset(); audioListener_.reset();
 #endif
     coinManager_.reset(); powerupManager_.reset(); streamer_.reset();
-    sky_.reset(); hud_.reset(); physics_.reset();
-    victoryText_.reset(); coinText_.reset(); coinIcon_.reset(); hudDebugBox_.reset(); lights_.reset(); carMesh_.reset();
+    sky_.reset(); hudManager_.reset(); physics_.reset();
+    lights_.reset(); carMesh_.reset();
     scene_.reset(); camera_.reset();
 }
 
@@ -88,39 +85,8 @@ void App::setupScene() {
     sky_->init("");
 
     const auto rsz = renderer_.size();
-    hud_ = std::make_unique<HUD>(std::pair<int,int>{rsz.width(), rsz.height()});
-    auto font = FontLoader().defaultFont();
-    TextGeometry::Options textOpts(font, 28.f, 3);
-    coinText_ = Text2D::create(textOpts, "0"); coinText_->setColor(Color::gold);
-
-    try {
-        auto coinTex = TextureLoader().load(std::string(PROJECT_SOURCE_DIR) + "/assets/coin/CoinPic.png");
-        if (coinTex) {
-            auto iconGeo = PlaneGeometry::create(48.f, 48.f);
-            auto iconMat = MeshBasicMaterial::create(); iconMat->map = coinTex; iconMat->transparent = true;
-            coinIcon_ = Mesh::create(iconGeo, iconMat);
-            hud_->add(*coinIcon_, HUD::Options().setVerticalAlignment(HUD::VerticalAlignment::TOP)
-                                         .setHorizontalAlignment(HUD::HorizontalAlignment::CENTER)
-                                         .setNormalizedPosition({0.5f,1.f}).setMargin({-30,8}));
-        }
-    } catch (...) {}
-
-    hud_->add(coinText_, HUD::Options().setVerticalAlignment(HUD::VerticalAlignment::TOP)
-                                .setHorizontalAlignment(HUD::HorizontalAlignment::CENTER)
-                                .setNormalizedPosition({0.5f,1.f}).setMargin({30,14}));
-
-    TextGeometry::Options healthOpts(font, 24.f, 3);
-    healthText_ = Text2D::create(healthOpts, "HP: 100"); healthText_->setColor(Color::white);
-    hud_->add(healthText_, HUD::Options().setVerticalAlignment(HUD::VerticalAlignment::TOP)
-                                   .setHorizontalAlignment(HUD::HorizontalAlignment::LEFT)
-                                   .setNormalizedPosition({0.f,1.f}).setMargin({12,10}));
-
-    TextGeometry::Options victoryOpts(font, 84.f, 8);
-    victoryText_ = Text2D::create(victoryOpts, "VICTORY!"); victoryText_->setColor(Color::white);
-    hud_->add(victoryText_, HUD::Options().setVerticalAlignment(HUD::VerticalAlignment::CENTER)
-                                   .setHorizontalAlignment(HUD::HorizontalAlignment::CENTER)
-                                   .setNormalizedPosition({0.5f,0.5f}));
-    victoryText_->visible = false;
+    hudManager_ = std::make_unique<HUDManager>();
+    hudManager_->init(std::string(PROJECT_SOURCE_DIR), rsz.width(), rsz.height());
 }
 
 void App::loadDefaultCar() {
@@ -165,22 +131,52 @@ void App::run() {
 
         const int coinsNow = coinManager_ ? coinManager_->coinCount() : 0;
         if (state_ == AppState::Playing && coinsNow >= 20) {
-            state_ = AppState::Victory; victoryShown_ = true;
-            if (victoryText_) { victoryText_->visible = true; hud_->needsUpdate(*victoryText_); }
+            state_ = AppState::Victory; victoryElapsed_ = 0.f; // reset timer
+            if (hudManager_) {
+                hudManager_->showVictory();
+            }
+            if (lineFollower_) lineFollower_->setEnabled(true);
+            if (cameraController_) {
+                cameraController_->setMode(CameraController::CameraMode::CinematicWheelSide);
+            }
+        }
+
+        // Increment victory timer if in victory state
+        if (state_ == AppState::Victory) victoryElapsed_ += dt;
+        if (state_ == AppState::Victory && cameraController_) {
+            if (victoryElapsed_ > 5.f) cameraController_->setMode(CameraController::CameraMode::CinematicFrontFacing);
         }
 
         if (state_ == AppState::Playing && physics_) {
             float dmg = physics_->popCollisionDamage();
             if (dmg > 0.f && damageCooldown_ <= 0.f) {
                 health_ = std::max(0, health_ - static_cast<int>(std::round(dmg)));
+                if (hudManager_) hudManager_->reportDamage(dmg);
                 damageCooldown_ = 0.25f; lastHealthHUD_ = -1;
-                if (health_ <= 0) state_ = AppState::GameOver;
+                if (health_ <= 0) { state_ = AppState::GameOver; if (hudManager_) hudManager_->showGameOver(); }
             }
         }
 
         CarInput effectiveInput = input_;
-        if (state_ == AppState::Victory || state_ == AppState::GameOver) {
-            effectiveInput = CarInput{};
+        if (state_ == AppState::GameOver) {
+            effectiveInput = CarInput{}; // freeze on game over
+        } else if (state_ == AppState::Victory) {
+            // Drive under line follower during victory
+            if (lineFollower_ && physics_) {
+                auto autoInput = lineFollower_->update(*physics_, dt);
+                if (autoInput.valid) {
+                    effectiveInput = CarInput{};
+                    effectiveInput.forward = autoInput.throttle > 0.1f;
+                    effectiveInput.backward = autoInput.brake > 0.1f;
+                    const float steerThreshold = 0.01f;
+                    effectiveInput.left = autoInput.steer < -steerThreshold;
+                    effectiveInput.right = autoInput.steer > steerThreshold;
+                } else {
+                    effectiveInput = CarInput{};
+                }
+            } else {
+                effectiveInput = CarInput{};
+            }
         } else if (lineFollower_ && lineFollower_->isEnabled() && physics_) {
             auto autoInput = lineFollower_->update(*physics_, dt);
             if (autoInput.valid) {
@@ -197,10 +193,8 @@ void App::run() {
 #endif
 
         if (physics_) {
-            if (state_ != AppState::Victory) {
-                if ((++indexFrameCounter_ % 10) == 0) physics_->updateIndex();
-                physics_->applyInput(effectiveInput, dt); physics_->step(dt);
-            }
+            if ((++indexFrameCounter_ % 10) == 0) physics_->updateIndex();
+            physics_->applyInput(effectiveInput, dt); physics_->step(dt);
         }
 
         if (cameraController_) cameraController_->update(dt);
@@ -240,24 +234,22 @@ void App::run() {
 
         renderer_.render(*scene_, *camera_);
 
-        if (hud_) {
+        if (hudManager_) {
             int count = coinManager_ ? coinManager_->coinCount() : 0;
-            if (count != lastCoinCountHUD_ && coinText_) {
-                coinText_->setText(std::to_string(count)); hud_->needsUpdate(*coinText_);
-                lastCoinCountHUD_ = count;
+            if (count != lastCoinCountHUD_) { lastCoinCountHUD_ = count; hudManager_->setCoinCount(count); }
+            if (health_ != lastHealthHUD_) { lastHealthHUD_ = health_; hudManager_->setHealth(health_); }
+            if (physics_ && carMesh_) {
+                // Compute longitudinal speed (project velocity onto car forward) and convert to m/s using a calibration factor
+                btVector3 v = physics_->getCarLinearVelocity();
+                btTransform tr; if (physics_->getCarTransform(tr)) {
+                    btVector3 fwd = tr.getBasis().getColumn(2); fwd.setY(0); if (fwd.length2()>1e-6) fwd.normalize();
+                    float unitsPerSec = std::fabs(v.dot(fwd));
+                    constexpr float unitsToMeters = 0.5f; // calibration: 1 world unit = 0.5 m
+                    hudManager_->setSpeed(unitsPerSec * unitsToMeters);
+                }
             }
-            if (coinIcon_) hud_->needsUpdate(*coinIcon_);
-
-            if (healthText_ && health_ != lastHealthHUD_) {
-                healthText_->setText(std::string("HP: ") + std::to_string(health_));
-                hud_->needsUpdate(*healthText_); lastHealthHUD_ = health_;
-            }
-            if (victoryText_) hud_->needsUpdate(*victoryText_);
-
-            const bool prevAutoClear = renderer_.autoClear, prevAutoClearColor = renderer_.autoClearColor;
-            renderer_.autoClear = renderer_.autoClearColor = false;
-            hud_->apply(renderer_);
-            renderer_.autoClearColor = prevAutoClearColor; renderer_.autoClear = prevAutoClear;
+            hudManager_->tick(dt);
+            hudManager_->render(renderer_);
         }
     });
 }
@@ -266,10 +258,7 @@ void App::restartGame() {
     state_ = AppState::Playing; health_ = 100; damageCooldown_ = 0.f; lastHealthHUD_ = -1;
 
     if (coinManager_) coinManager_->reset();
-    lastCoinCountHUD_ = -1;
-    if (coinText_) { coinText_->setText("0"); if (hud_) hud_->needsUpdate(*coinText_); }
-    if (healthText_) { healthText_->setText("HP: 100"); if (hud_) hud_->needsUpdate(*healthText_); }
-    if (victoryText_) victoryText_->visible = false;
+    lastCoinCountHUD_ = -1; lastHealthHUD_ = -1; if (hudManager_) hudManager_->reset();
 
     if (powerupManager_) powerupManager_->reset();
 
@@ -283,6 +272,9 @@ void App::restartGame() {
 
     camera_->position.set(0, 4.5f, 9.0f); camera_->lookAt(Vector3(0,0,0));
     if (cameraController_) cameraController_->setTarget(carMesh_ ? carMesh_ : std::shared_ptr<Object3D>());
-    if (cameraController_) cameraController_->setMode(CameraController::CameraMode::ThirdPersonBack);
+    if (cameraController_) {
+        cameraController_->setParams(9.0f, 4.5f, 3.f); // restore defaults
+        cameraController_->setMode(CameraController::CameraMode::ThirdPersonBack);
+    }
+    if (lineFollower_) lineFollower_->setEnabled(false);
 }
-

@@ -38,7 +38,7 @@ LineFollowerMode::DriveInput LineFollowerMode::update(const PhysicsWorld& world,
     lastError_ = error;
     integralError_ = std::clamp(integralError_ + error * dt, -1.f, 1.f);
 
-    const float kp = 0.8f, ki = 0.15f, kd = 0.25f;
+    const float kp = 0.7f, ki = 0.05f, kd = 0.35f;
     static float prevError = 0.f;
     float derivative = (error - prevError) / std::max(0.0001f, dt);
     prevError = error;
@@ -46,7 +46,7 @@ LineFollowerMode::DriveInput LineFollowerMode::update(const PhysicsWorld& world,
     float steerCmd = -(kp * error + ki * integralError_ + kd * derivative);
     steerCmd = std::clamp(steerCmd, -1.0f, 1.0f);
 
-    const float smoothing = 0.25f;
+    const float smoothing = 0.5f; // was 0.25f; smoother steering transitions
     previousSteer_ += (steerCmd - previousSteer_) * (1.0f - smoothing);
 
     float absErr = std::fabs(error);

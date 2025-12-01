@@ -66,19 +66,8 @@ void TerrainStreamer::initSharedResources() {
 }
 
 void TerrainStreamer::disposeRecursive(Object3D& root) {
-    auto isSharedGeometry = [&](const std::shared_ptr<BufferGeometry>& geom) {
-        return geom && (geom.get()==boxGeom_.get() || geom.get()==cylinderGeom_.get() || geom.get()==sphereGeom_.get());
-    };
-    auto isSharedMaterial = [&](const std::shared_ptr<Material>& mat) {
-        if (!mat) return false;
-        if (mat.get()==groundMat_.get() || mat.get()==roadMat_.get() || mat.get()==sidewalkMat_.get() || mat.get()==curbSideMat_.get() || mat.get()==trunkMat_.get() || mat.get()==leafMat_.get()) return true;
-        for (const auto& m : buildingMats_) if (mat.get()==m.get()) return true;
-        return false;
-    };
-    root.traverseType<Mesh>([&](Mesh& mesh) {
-        if (auto geom=mesh.geometry()) { if (!isSharedGeometry(geom)) geom->dispose(); }
-        if (auto mat=mesh.material()) { if (!isSharedMaterial(mat)) mat->dispose(); }
-    });
+    root.removeFromParent();
+    root.traverseType<Mesh>([&](Mesh& mesh){ if (auto geom=mesh.geometry()) geom->dispose(); if (auto mat=mesh.material()) mat->dispose(); });
 }
 
 void TerrainStreamer::ensureChunk(int idx) {
@@ -161,19 +150,18 @@ float TerrainStreamer::getCenterlineX(float z) const {
 
 std::shared_ptr<Group> TerrainStreamer::buildChunk(int idx) {
     auto chunk = Group::create(); chunk->name = "CHUNK_" + std::to_string(idx);
+    const float z0 = idx*chunkLength_, z1 = z0 + chunkLength_;
+    const float halfWidth = cfg_.groundSize*0.5f;
 
-    const float worldWidth=cfg_.groundSize, worldHalfWidth=worldWidth*0.5f;
-    const float zStart=static_cast<float>(idx)*chunkLength_, zEnd=zStart+chunkLength_;
-
-    auto ground = Mesh::create(PlaneGeometry::create(worldWidth, chunkLength_), groundMat_);
-    ground->rotation.x = -math::PI/2.f; ground->position.z = zStart+chunkLength_*0.5f;
+    auto ground = Mesh::create(PlaneGeometry::create(cfg_.groundSize, chunkLength_), groundMat_);
+    ground->rotation.x = -math::PI/2.f; ground->position.z = z0+chunkLength_*0.5f;
     ground->receiveShadow = true; chunk->add(ground);
 
     std::vector<Vector3> roadCenterline;
     const int numSegments = static_cast<int>(std::ceil(chunkLength_/cfg_.roadSegment));
     roadCenterline.reserve(numSegments+1);
     for (int i=0; i<=numSegments; ++i) {
-        float z = std::min(zStart + static_cast<float>(i)*cfg_.roadSegment, zEnd);
+        float z = std::min(z0 + static_cast<float>(i)*cfg_.roadSegment, z1);
         const float x = cfg_.curveAmp * std::sin(cfg_.curveFreq * z);
         constexpr float roadHeightOffset = 0.011f;
         roadCenterline.emplace_back(x, roadHeightOffset, z);
@@ -213,11 +201,10 @@ std::shared_ptr<Group> TerrainStreamer::buildChunk(int idx) {
     }
 
     if (propPlacer_) {
-        propPlacer_->placeBuildings(*chunk, cfg_, rng_, zStart, zEnd, worldHalfWidth);
-        propPlacer_->placeTrees(*chunk, cfg_, rng_, zStart, zEnd, worldHalfWidth);
-        propPlacer_->placeGrassStrands(*chunk, cfg_, rng_, zStart, zEnd, worldHalfWidth);
+        propPlacer_->placeBuildings(*chunk, cfg_, rng_, z0, z1, halfWidth);
+        propPlacer_->placeTrees(*chunk, cfg_, rng_, z0, z1, halfWidth);
+        propPlacer_->placeGrassStrands(*chunk, cfg_, rng_, z0, z1, halfWidth);
     }
 
     return chunk;
 }
-

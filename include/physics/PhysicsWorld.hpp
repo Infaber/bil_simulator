@@ -28,6 +28,9 @@ public:
     void removeSensorBody(btRigidBody* body);
     int raycastDownTag(const btVector3& origin, float maxDist) const;
     float popCollisionDamage() { float d = pendingDamage_; pendingDamage_ = 0.f; return d; }
+    btVector3 getCarLinearVelocity() const;
+    // Test-only helper to query ground height without exposing internals
+    float debugHeightAt(float x, float z) const { return heightAt(x, z); }
 
 private:
     std::shared_ptr<threepp::Scene> scene_;
@@ -52,7 +55,7 @@ private:
     btCollisionShape* carShape_{};
     btRigidBody* carBody_{};
     float carHalfHeight_{0.5f};
-    float carMass_{1200.f}, carMaxSpeed_{100.f}, carAccel_{50.f}, carBrake_{30.f}, carTurnRate_{3.f};
+    float carMass_{1200.f}, carMaxSpeed_{120.f}, carAccel_{45.f}, carBrake_{30.f}, carTurnRate_{3.f};
     float knockCooldown_{};
 
     // Powerups

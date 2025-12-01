@@ -44,12 +44,10 @@ private:
     std::unique_ptr<LineFollowerMode> lineFollower_;
     std::unique_ptr<CoinManager> coinManager_;
 
-    std::unique_ptr<threepp::HUD> hud_;
-    std::shared_ptr<threepp::Text2D> coinText_, victoryText_, healthText_;
-    std::shared_ptr<threepp::Mesh> hudDebugBox_, coinIcon_;
-    int lastCoinCountHUD_{-1}, lastHealthHUD_{-1}, health_{100}, indexFrameCounter_{};
-    float damageCooldown_{};
-    bool victoryShown_{};
+    std::unique_ptr<class HUDManager> hudManager_;
+    int health_{100}, indexFrameCounter_{}; int lastHealthHUD_{-1};
+    float damageCooldown_{}; bool victoryShown_{}; int lastCoinCountHUD_{-1};
+    float victoryElapsed_{0.f};
 
 #if THREEPP_AUDIO_AVAILABLE
     std::shared_ptr<threepp::AudioListener> audioListener_;

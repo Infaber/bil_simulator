@@ -11,6 +11,7 @@ set(GAME_SOURCES
     ../src/scene/PropPlacer.cpp
     ../src/scene/WheelAnimator.cpp
     ../src/scene/Sky.cpp
+    ../src/scene/CameraController.cpp
     ../src/game/CarBuilder.cpp
     ../src/game/PowerupManager.cpp
     ../src/game/LineFollowerMode.cpp

@@ -137,18 +137,28 @@ void PhysicsWorld::applyInput(const CarInput& input, float dt) {
     float speedMult=1.0f, nitroBoost=0.0f;
     if (powerupManager_) { speedMult=powerupManager_->getSpeedMultiplier(); nitroBoost=powerupManager_->getNitroForce(); }
 
+    const float vmax = carMaxSpeed_ * speedMult;
     float speedChange = nitroBoost*dt;
-    if (input.forward) speedChange += carAccel_*speedMult*dt;
-    else if (input.backward) speedChange -= carBrake_*dt;
-    else speedChange -= std::copysign(std::min(10.f*dt, std::abs(currentSpeed)), currentSpeed);
 
-    float targetSpeed = std::clamp(currentSpeed+speedChange, -carMaxSpeed_*0.5f*speedMult, carMaxSpeed_*speedMult);
+    if (input.forward) {
+        // Taper acceleration as we approach vmax for more natural feel
+        float norm = std::clamp(std::abs(currentSpeed) / std::max(1e-3f, vmax), 0.0f, 1.0f);
+        float accelAvail = std::max(0.0f, carAccel_ * (1.0f - norm));
+        speedChange += accelAvail * dt;
+    } else if (input.backward) {
+        speedChange -= carBrake_ * dt;
+    } else {
+        // Coasting: light rolling resistance bringing speed toward zero
+        speedChange -= std::copysign(std::min(8.0f*dt, std::abs(currentSpeed)), currentSpeed);
+    }
+
+    float targetSpeed = std::clamp(currentSpeed + speedChange, -0.5f * vmax, vmax);
     carBody_->setLinearVelocity(btVector3(forward.x()*targetSpeed, velocity.y(), forward.z()*targetSpeed));
 
     float yawRate = 0.f;
     if (input.left) yawRate += carTurnRate_;
     if (input.right) yawRate -= carTurnRate_;
-    float speedFactor = std::min(1.f, std::abs(targetSpeed)/carMaxSpeed_);
+    float speedFactor = std::min(1.f, std::abs(targetSpeed)/std::max(1e-3f, carMaxSpeed_));
     yawRate *= speedFactor;
 
     if (input.drift) { yawRate *= 1.5f; carBody_->setFriction(0.4f); }
@@ -334,3 +344,7 @@ int PhysicsWorld::raycastDownTag(const btVector3& origin, float maxDist) const {
     return -1;
 }
 
+btVector3 PhysicsWorld::getCarLinearVelocity() const {
+    if (!carBody_) return btVector3(0,0,0);
+    return carBody_->getLinearVelocity();
+}
