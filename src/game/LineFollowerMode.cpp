@@ -46,6 +46,7 @@ LineFollowerMode::LineFollowerMode(std::shared_ptr<threepp::PerspectiveCamera> c
                                    TerrainStreamer* streamer)
     : cfg_(cfg), streamer_(streamer), camera_(std::move(camera)) {}
 
+    // Pure Pursuit Controller: classic path-following algorithm for autonomous vehicles
     // Pure Pursuit formula: curvature = 2 * sin(α) / L
     // where α is the angle to the lookahead point and L is the distance to it.
 
@@ -59,21 +60,23 @@ LineFollowerMode::DriveInput LineFollowerMode::update(const PhysicsWorld& world,
 
     btVector3 pos = tr.getOrigin();
 
-    // Car's forward vector
+    // Car's forward vector (column 2 of rotation matrix)
     btVector3 fwd = tr.getBasis().getColumn(2);
-    fwd.setY(0);
+    fwd.setY(0);  // Project to ground plane
     fwd.normalize();
 
-    // Build car's frame
+    // Build car's local coordinate frame for steering calculation
     btVector3 up(0, 1, 0);
     btVector3 right = up.cross(fwd);  // Right = Up × Forward
     right.normalize();
-    // Speed-based lookahead distance
+
+    // Adaptive lookahead: faster speeds need longer lookahead distance
     float speed = world.getCarLinearVelocity().length();
     float speedNorm = std::clamp(speed / SPEED_REF, 0.f, 1.f);
     float lookahead = LOOKAHEAD_MIN + (LOOKAHEAD_MAX - LOOKAHEAD_MIN) * speedNorm;
 
-    // Note: We use world Z, not car's forward, because road is Z-aligned
+    // Target point is ahead along road (world +Z), not car's forward
+    // This is critical: road is Z-aligned, so we look ahead in world space
     float targetZ = pos.z() + lookahead;
     float targetX = streamer_ ? streamer_->getCenterlineX(targetZ)
                               : cfg_.curveAmp * std::sin(cfg_.curveFreq * targetZ);

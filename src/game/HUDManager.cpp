@@ -10,20 +10,23 @@ void HUDManager::init(const std::string& assetRoot, int width, int height) {
     hudW_ = width; hudH_ = height; pixelScale_ = 1.f;
     hud_ = std::make_unique<HUD>(std::pair<int,int>{width,height});
 
-    auto font = FontLoader().defaultFont();
+    auto font = FontLoader().defaultFont();  // Load embedded font
 
+    // Coin counter (top center, gold color)
     TextGeometry::Options coinOpts(font, 28.f, 3);
     coinText_ = Text2D::create(coinOpts, "0"); coinText_->setColor(Color::gold);
     hud_->add(coinText_, HUD::Options().setVerticalAlignment(HUD::VerticalAlignment::TOP)
                          .setHorizontalAlignment(HUD::HorizontalAlignment::CENTER)
                          .setNormalizedPosition({0.5f,1.f}).setMargin({30,14}));
 
+    // Health display (top left, light green)
     TextGeometry::Options healthOpts(font, 24.f, 3);
     healthText_ = Text2D::create(healthOpts, "HP: 100"); healthText_->setColor(Color(0x90EE90));
     hud_->add(healthText_, HUD::Options().setVerticalAlignment(HUD::VerticalAlignment::TOP)
                           .setHorizontalAlignment(HUD::HorizontalAlignment::LEFT)
                           .setNormalizedPosition({0.f,1.f}).setMargin({12,10}));
 
+    // Victory text (center, yellow, hidden initially)
     TextGeometry::Options victoryOpts(font, 84.f, 8);
     victoryText_ = Text2D::create(victoryOpts, "VICTORY!"); victoryText_->setColor(Color::yellow);
     hud_->add(victoryText_, HUD::Options().setVerticalAlignment(HUD::VerticalAlignment::CENTER)
@@ -31,7 +34,7 @@ void HUDManager::init(const std::string& assetRoot, int width, int height) {
                            .setNormalizedPosition({0.5f,0.85f}));
     victoryText_->visible = false;
 
-    // Game Over text (center), red
+    // Game Over text (center, red, hidden initially)
     TextGeometry::Options goOpts(font, 72.f, 8);
     gameOverText_ = Text2D::create(goOpts, "GAME OVER\nOut of health");
     gameOverText_->setColor(Color::red);
@@ -40,7 +43,7 @@ void HUDManager::init(const std::string& assetRoot, int width, int height) {
                              .setNormalizedPosition({0.5f,0.85f}));
     gameOverText_->visible = false;
 
-    // Restart hint (under game over)
+    // Restart hint (under game over text)
     TextGeometry::Options restartOpts(font, 28.f, 3);
     restartText_ = Text2D::create(restartOpts, "Press R to restart");
     restartText_->setColor(Color::white);
@@ -49,7 +52,7 @@ void HUDManager::init(const std::string& assetRoot, int width, int height) {
                               .setNormalizedPosition({0.5f,0.20f}));
     restartText_->visible = false;
 
-    // Coin icon
+    // Coin icon (next to coin counter)
     try {
         auto coinTex = TextureLoader().load(assetRoot + "/assets/coin/CoinPic.png");
         if (coinTex) {

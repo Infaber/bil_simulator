@@ -271,8 +271,11 @@ void App::run() {
         // Animate wheel rotation based on actual car velocity
         if (wheelAnimator_ && carMesh_ && physics_) {
             btVector3 vel = physics_->getCarLinearVelocity();
-            float speed = std::sqrt(vel.x()*vel.x() + vel.z()*vel.z()); // planar speed
-            wheelAnimator_->update(carMesh_->position, carMesh_->rotation.y, speed, dt);
+            // Calculate signed speed: positive when moving forward, negative when reversing
+            float yaw = carMesh_->rotation.y;
+            Vector3 forward(std::sin(yaw), 0, std::cos(yaw));
+            float signedSpeed = vel.x() * forward.x + vel.z() * forward.z; // Dot product
+            wheelAnimator_->update(carMesh_->position, carMesh_->rotation.y, signedSpeed, dt);
         }
 
         // Powerup system
