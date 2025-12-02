@@ -1,6 +1,7 @@
 #include "game/PowerupManager.hpp"
 #include <threepp/loaders/OBJLoader.hpp>
 #include <threepp/objects/Group.hpp>
+#include <cmath>
 
 using namespace threepp;
 

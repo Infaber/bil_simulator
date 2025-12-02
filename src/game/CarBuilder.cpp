@@ -3,6 +3,7 @@
 #include "threepp/loaders/OBJLoader.hpp"
 #include <filesystem>
 #include <stdexcept>
+#include <cmath>
 
 using namespace threepp;
 

@@ -3,6 +3,7 @@
 #include <threepp/objects/Text.hpp>
 #include <threepp/loaders/FontLoader.hpp>
 #include <threepp/loaders/TextureLoader.hpp>
+#include <cmath>
 
 using namespace threepp;
 
