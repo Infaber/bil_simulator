@@ -55,22 +55,22 @@ jobs:
 
 
   windows:
-    runs-on: windows-2022
-    steps:
-      - uses: actions/checkout@v4
+  runs-on: windows-2022
+  steps:
+    - uses: actions/checkout@v4
 
-      - name: Configure
-        run: |
-          cmake -S . -B build -A x64 -DCMAKE_BUILD_TYPE=Release \
-            -DBUILD_EXAMPLES=OFF \
-            -DBUILD_EXTRAS=OFF \
-            -DBUILD_UNIT_TESTS=OFF \
-            -DBUILD_BULLET2_DEMOS=OFF \
-            -DBUILD_BULLET3=OFF
+    - name: Configure
+      run: >
+        cmake -S . -B build -A x64 -DCMAKE_BUILD_TYPE=Release
+        -DBUILD_EXAMPLES=OFF
+        -DBUILD_EXTRAS=OFF
+        -DBUILD_UNIT_TESTS=OFF
+        -DBUILD_BULLET2_DEMOS=OFF
+        -DBUILD_BULLET3=OFF
 
-      - name: Build
-        run: cmake --build build --config Release
+    - name: Build
+      run: cmake --build build --config Release
 
-      - name: Test
-        working-directory: build
-        run: ctest -C Release --output-on-failure
+    - name: Test
+      working-directory: build
+      run: ctest -C Release --output-on-failure
