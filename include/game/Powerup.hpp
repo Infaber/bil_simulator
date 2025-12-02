@@ -8,7 +8,7 @@
 #include <memory>
 
 // Available powerup types
-enum class PowerupType { SpeedBoost, Shield, Jump, Nitro };
+enum class PowerupType { SpeedBoost, SizeUp, Jump, Nitro };
 
 // A powerup object in the world
 struct PowerupItem {
@@ -33,10 +33,11 @@ struct HeldPowerup {
 
 // Powerup effect parameters (tunable)
 struct PowerupConfig {
-    float speedBoostMultiplier{3.f};   // Max speed multiplier (rocket 3x)
-    float speedBoostDuration{3.f};     // Seconds
-    float shieldDuration{5.f};         // Seconds of invincibility
-    float jumpForce{15.f};             // Upward impulse (m/s)
-    float nitroForce{50.f};            // Acceleration boost
+    float speedBoostMultiplier{10.f};   // Max speed multiplier
+    float speedBoostDuration{5.f};     // Seconds
+    float sizeUpDuration{5.f};         // Seconds of enlarged car effect
+    float sizeUpScale{2.f};           // Scale multiplier when active
+    float jumpForce{18000.f};          // Upward impulse for jump (Newton-seconds) - HUGE jump
+    float nitroForce{200.f};            // Acceleration boost
     float nitroDuration{1.5f};         // Seconds
 };

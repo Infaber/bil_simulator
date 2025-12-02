@@ -47,7 +47,7 @@ App::App()
     inputHandler_->onLeft = [this](bool p) { input_.left = p; };
     inputHandler_->onRight = [this](bool p) { input_.right = p; };
     inputHandler_->onUsePowerup = [this]() { if (powerupManager_) powerupManager_->activateHeldPowerup(); };  // Space
-    inputHandler_->onReset = [this]() { restartGame(); };  // R key
+    inputHandler_->onReset = [this]() { pendingReset_ = true; };  // R key
     inputHandler_->onCycleCamera = [this]() { if (cameraController_) cameraController_->cycleMode(); };  // C key
     inputHandler_->onToggleLineFollower = [this]() { if (lineFollower_) lineFollower_->setEnabled(!lineFollower_->isEnabled()); };  // L key for Line Follower mode
 
@@ -166,6 +166,20 @@ void App::run() {
     canvas_.animate([&] {
         float dt = clock.getDelta();  // Delta time in seconds since last frame
 
+        // Handle pending reset at the very start of the frame
+        if (pendingReset_) {
+            pendingReset_ = false;
+            resetting_ = true;
+            restartGame();
+            return; // IMPORTANT: stop this frame entirely after restart
+        }
+
+        // If we are currently resetting, just render once and skip updates
+        if (resetting_) {
+            renderer_.render(*scene_, *camera_);
+            return;
+        }
+
         // Cooldown prevents damage spam from constant collisions
         if (damageCooldown_ > 0.f) damageCooldown_ -= dt;
 
@@ -280,12 +294,11 @@ void App::run() {
 
         // Powerup system
         if (powerupManager_ && carMesh_) {
-            static bool wasJumpActive = false;
-            auto activePowerup = powerupManager_->getActivePowerup();
-            const bool isJumpActive = activePowerup.has_value() && activePowerup->type == PowerupType::Jump;
-            // Apply upward when jump powerup activates
-            if (isJumpActive && !wasJumpActive && physics_) physics_->applyJumpForce(powerupManager_->getConfig().jumpForce);
-            wasJumpActive = isJumpActive;
+            // Apply a one-shot jump impulse when Jump is activated
+            if (physics_ && powerupManager_->consumeJumpTrigger()) {
+                physics_->applyJumpForce(powerupManager_->getConfig().jumpForce);
+            }
+
             powerupManager_->update(carMesh_->position, carMesh_->rotation.y, dt);
 
             // Spawn new powerups ahead of player every 5 seconds
@@ -342,26 +355,45 @@ void App::run() {
 }
 
 void App::restartGame() {
-    state_ = AppState::Playing; health_ = 100; damageCooldown_ = 0.f; lastHealthHUD_ = -1;
+    // Minimal reset: keep big systems alive, just reset control modes, car placement, and HUD.
 
-    if (coinManager_) coinManager_->reset();
-    lastCoinCountHUD_ = -1; lastHealthHUD_ = -1; if (hudManager_) hudManager_->reset();
+    // Return game state to Playing so controls are active again
+    state_ = AppState::Playing;
 
-    if (powerupManager_) powerupManager_->reset();
-
-    if (streamer_) {
-        streamer_.reset();
-        streamer_ = std::make_unique<TerrainStreamer>(*scene_, envCfg_);
-        if (physics_) streamer_->setPhysics(physics_.get());
+    // 1) Disable Line Follower mode
+    if (lineFollower_) {
+        lineFollower_->setEnabled(false);
     }
 
-    if (physics_) physics_->resetCar();
-
-    camera_->position.set(0, 4.5f, 9.0f); camera_->lookAt(Vector3(0,0,0));
-    if (cameraController_) cameraController_->setTarget(carMesh_ ? carMesh_ : std::shared_ptr<Object3D>());
-    if (cameraController_) {
-        cameraController_->setParams(9.0f, 4.5f, 3.f); // restore defaults
-        cameraController_->setMode(CameraController::CameraMode::ThirdPersonBack);
+    // 2) Reset car transform/velocities inside physics world and sync visuals
+    if (physics_) {
+        physics_->resetCar();
+        btTransform tr; if (physics_->getCarTransform(tr) && carMesh_) {
+            const btVector3 o = tr.getOrigin();
+            carMesh_->position.set(o.x(), o.y(), o.z());
+            // Make camera immediately look at the reset position
+            camera_->lookAt(carMesh_->position);
+        }
     }
-    if (lineFollower_) lineFollower_->setEnabled(false);
+
+    // Clear any stale input so we restart neutral
+    input_ = CarInput{};
+
+    // 3) Reset coins, HUD, and player health
+    if (coinManager_) {
+        coinManager_->reset(); // sets internal coin count to 0
+    }
+    health_ = 100;
+    if (hudManager_) {
+        hudManager_->reset();
+        hudManager_->setCoinCount(0); // show 0 coins immediately
+        lastCoinCountHUD_ = -1;
+        lastHealthHUD_ = -1;
+    }
+
+    // Clear damage cooldown so UI updates immediately next frame
+    damageCooldown_ = 0.f;
+
+    // End of reset: allow normal frames to resume
+    resetting_ = false;
 }

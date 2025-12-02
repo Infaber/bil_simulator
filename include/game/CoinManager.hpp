@@ -14,6 +14,7 @@ struct CoinItem {
 class CoinManager {
 public:
     explicit CoinManager(threepp::Scene& scene);
+    ~CoinManager(); // Ensure meshes are removed on shutdown
     void update(const threepp::Vector3& carPos, float dt);
     void spawnCoin(const threepp::Vector3& pos);
     void spawnRandomCoin(float roadZ, float roadCenterX);

@@ -17,6 +17,7 @@
 class PowerupManager {
 public:
     explicit PowerupManager(threepp::Scene& scene, const PowerupConfig& config = {});
+    ~PowerupManager(); // Ensure meshes are cleaned up on shutdown
 
     void update(const threepp::Vector3& carPos, float carYaw, float dt);
     void spawnPowerup(PowerupType type, const threepp::Vector3& pos);
@@ -31,8 +32,12 @@ public:
     [[nodiscard]] std::optional<PowerupType> getHeldPowerupType() const;
     [[nodiscard]] float getSpeedMultiplier() const;  // For speed boost effect
     [[nodiscard]] float getNitroForce() const;       // For nitro acceleration
-    [[nodiscard]] bool isShieldActive() const;       // For damage immunity
+    [[nodiscard]] bool isShieldActive() const;       // Deprecated: no shield, always false
+    [[nodiscard]] float getSizeMultiplier() const { return (activePowerup_ && activePowerup_->type==PowerupType::SizeUp && activePowerup_->remainingTime>0.f)? config_.sizeUpScale:1.f; }
     PowerupConfig& getConfig() { return config_; }
+
+    // One-shot jump trigger: returns true once when Jump is activated, then clears
+    bool consumeJumpTrigger();
 
 private:
     threepp::Scene& scene_;
@@ -42,6 +47,9 @@ private:
     std::mt19937 rng_;
     std::shared_ptr<threepp::Object3D> heldPowerupMesh_;  // Visual attached to car
     float heldPowerupBobTime_{};  // Animation timer for floating effect
+
+    // Latch that indicates Jump was activated this frame
+    bool jumpTriggered_{};
 
     std::shared_ptr<threepp::Object3D> createPowerupMesh(PowerupType type);
     [[nodiscard]] threepp::Color getPowerupColor(PowerupType type) const;

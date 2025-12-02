@@ -31,6 +31,10 @@ public:
     btVector3 getCarLinearVelocity() const;
     // Test-only helper to query ground height without exposing internals
     float debugHeightAt(float x, float z) const { return heightAt(x, z); }
+    void resetWorld(); // Reset dynamic state (car, sensors, statics index) without destroying world
+    // Set map half-width (X extent of the grass plain); barriers will be placed at ±worldHalfWidth
+    void setWorldHalfWidth(float w) { worldHalfWidth_ = std::max(1.0f, w); }
+    void setBarrierMargin(float m) { barrierMargin_ = std::max(0.0f, m); }
 
 private:
     std::shared_ptr<threepp::Scene> scene_;
@@ -55,13 +59,16 @@ private:
     btCollisionShape* carShape_{};
     btRigidBody* carBody_{};
     float carHalfHeight_{0.5f};
-    float carMass_{1200.f}, carMaxSpeed_{140.f}, carAccel_{45.f}, carBrake_{30.f}, carTurnRate_{3.f};
+    // Cache the original visual scale of the car so SizeUp multiplies it instead of overwriting
+    threepp::Vector3 baseCarScale_{1,1,1};
+
+    float carMass_{1200.f}, carMaxSpeed_{140.f}, carAccel_{45.f}, carBrake_{30.f}, carTurnRate_{4.5f};
     float knockCooldown_{};
 
     // Powerups
     class PowerupManager* powerupManager_{};
 
-    // Suspension (visual only)
+    // Suspension
     struct WheelRay { threepp::Vector3 localPos{}; float radius{0.35f}, restLength{0.35f}, compression{}; };
     WheelRay wheels_[4];
     bool wheelsInit_{};
@@ -70,7 +77,15 @@ private:
 
     std::function<void()> onCollision_;
     float pendingDamage_{};
+    float jumpTimer_{};  // Disables ground snapping during active jump
+    float worldHalfWidth_{120.0f}; // X extent of the grass plain from center
+    float barrierMargin_{0.0f};    // Extra distance to push barriers beyond the grass edge
     std::vector<btRigidBody*> sensorBodies_;
+
+    // Invisible X-edge barriers
+    btRigidBody* leftBarrier_{};
+    btRigidBody* rightBarrier_{};
+    btCollisionShape* barrierShape_{}; // shared box shape
 
     static bool isObstacle(const threepp::Object3D& obj);
     void ensureStaticBody(threepp::Mesh& mesh);
@@ -83,4 +98,7 @@ private:
     void adjustCarHeight(float dt);
     void syncCarVisuals(float dt);
     void updateSuspensionTilt(float dt);
+
+    // Build invisible physics-only barriers at ±X to prevent leaving the map
+    void ensureEdgeBarriers();
 };

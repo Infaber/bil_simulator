@@ -17,15 +17,16 @@ namespace {
     std::shared_ptr<Object3D> loadObjScaled(const std::string& rel, float s) {
         try { OBJLoader l; auto root = l.load(std::string(PROJECT_SOURCE_DIR)+rel); if (root){ root->scale.set(s,s,s); for(auto* c: root->children){ c->castShadow=false; c->receiveShadow=false; } return root; } } catch(...){} return {}; }
 
-    // Assign visual color based on powerup type (gold=shield, orange=nitro, white=default)
-    Color powerupColor(PowerupType type){ switch(type){ case PowerupType::Shield: return {1.f,0.8f,0.f}; case PowerupType::Nitro: return {1.f,0.3f,0.f}; default: return {1.f,1.f,1.f}; } }
+    // Assign visual color based on powerup type (gold=sizeup, orange=nitro, white=default)
+    Color powerupColor(PowerupType type){ switch(type){ case PowerupType::SizeUp: return {1.f,0.8f,0.f}; case PowerupType::Nitro: return {1.f,0.3f,0.f}; default: return {1.f,1.f,1.f}; } }
 }
 
-// Create 3D mesh for powerup: loads custom OBJ models for rocket/jump, fallback to emissive box
+// Create 3D mesh for powerup: loads custom OBJ models for rocket/jump/sizeup, fallback to emissive box
 std::shared_ptr<Object3D> PowerupManager::createPowerupMesh(PowerupType type) {
     if (type==PowerupType::SpeedBoost) if (auto r=loadObjScaled("/assets/powerups/rocket/rocket.obj",0.15f)) return r;
     if (type==PowerupType::Jump)       if (auto j=loadObjScaled("/assets/powerups/jump/jump.obj",0.15f))   return j;
-    // Fallback: shiny glowing cube for shield/nitro
+    if (type==PowerupType::SizeUp)     if (auto b=loadObjScaled("/assets/powerups/burger/burger.obj",0.60f)) return b; // double burger size on ground
+    // Fallback: shiny glowing cube for other
     auto geom = BoxGeometry::create(0.8f,0.8f,0.8f); auto mat = MeshPhongMaterial::create();
     mat->color = mat->emissive = powerupColor(type); mat->emissiveIntensity=0.5f; mat->shininess=100;
     auto m = Mesh::create(geom,mat); m->castShadow=false; m->receiveShadow=false; return m;
@@ -51,6 +52,25 @@ void PowerupManager::spawnRandomPowerup(float z, float roadCenterX) {
  * - Checks collision with car and decrements active powerup timer
  */
 void PowerupManager::update(const Vector3& carPos, float carYaw, float dt) {
+    // Prune powerups that lost their parent due to chunk unload, or far behind
+    constexpr float maxKeepBack = 800.f; // cull far-behind items to reduce dangling refs
+    constexpr float maxLifetime = 7.5f;  // seconds before auto-despawn
+    constexpr float maxKeepDistance = 35.f; // despawn if player drives away (XZ distance)
+    powerups_.erase(std::remove_if(powerups_.begin(), powerups_.end(), [&](PowerupItem& p){
+        // Remove collected entries whose mesh is already gone
+        if (p.collected) return (!p.mesh);
+        // Remove items whose mesh lost parent (chunk unloaded)
+        if (!p.mesh || !p.mesh->parent) { if (p.mesh) p.mesh->removeFromParent(); return true; }
+        // Drop items far behind player along Z to avoid retaining old chunks
+        if (p.mesh->position.z < carPos.z - maxKeepBack) { p.mesh->removeFromParent(); return true; }
+        // Auto-despawn by lifetime
+        if (p.animTime > maxLifetime) { p.mesh->removeFromParent(); return true; }
+        // Auto-despawn if player drives away beyond threshold (XZ plane)
+        Vector3 d = carPos - p.mesh->position; d.y = 0;
+        if ((d.x * d.x + d.z * d.z) > (maxKeepDistance * maxKeepDistance)) { p.mesh->removeFromParent(); return true; }
+        return false;
+    }), powerups_.end());
+
     // Animate all uncollected powerups in the world
     for(auto& p: powerups_){ if(p.collected || !p.mesh) continue; p.mesh->rotation.y += p.rotationSpeed*dt; p.animTime += dt; p.mesh->position.y = p.initialY + std::sin(p.animTime*p.bobSpeed)*p.bobHeight; }
 
@@ -74,7 +94,7 @@ void PowerupManager::checkCollision(const Vector3& carPos) {
  * Creates a smaller visual copy that follows behind the car.
  */
 void PowerupManager::collectPowerup(size_t idx) {
-    if(idx>=powerups_.size()) return; auto& p=powerups_[idx]; p.collected=true; if(p.mesh) p.mesh->removeFromParent(); if(heldPowerupMesh_){ heldPowerupMesh_->removeFromParent(); heldPowerupMesh_.reset(); }
+    if(idx>=powerups_.size()) return; auto& p=powerups_[idx]; p.collected=true; if(p.mesh) { p.mesh->removeFromParent(); p.mesh.reset(); } if(heldPowerupMesh_){ heldPowerupMesh_->removeFromParent(); heldPowerupMesh_.reset(); }
     heldPowerup_ = HeldPowerup{p.type,false,0.f,0.f}; heldPowerupMesh_ = createPowerupMesh(p.type); if(heldPowerupMesh_){ if(p.type==PowerupType::SpeedBoost || p.type==PowerupType::Jump) heldPowerupMesh_->scale.multiplyScalar(0.5f); else heldPowerupMesh_->scale.set(0.5f,0.5f,0.5f); scene_.add(heldPowerupMesh_); }
 }
 
@@ -85,8 +105,10 @@ bool PowerupManager::activateHeldPowerup() {
 
 // Start powerup effect with configured duration (shield=5s, speedboost=3s, jump=instant, nitro=2s)
 void PowerupManager::startPowerupEffect(PowerupType type) {
-    float dur=0.f; switch(type){ case PowerupType::SpeedBoost: dur=config_.speedBoostDuration; break; case PowerupType::Shield: dur=config_.shieldDuration; break; case PowerupType::Jump: dur=0.1f; break; case PowerupType::Nitro: dur=config_.nitroDuration; break; }
+    float dur=0.f; switch(type){ case PowerupType::SpeedBoost: dur=config_.speedBoostDuration; break; case PowerupType::SizeUp: dur=config_.sizeUpDuration; break; case PowerupType::Jump: dur=0.1f; break; case PowerupType::Nitro: dur=config_.nitroDuration; break; }
     activePowerup_ = HeldPowerup{type,true,dur,dur};
+    // If jump, set a one-shot trigger so consumer can apply impulse immediately
+    if (type == PowerupType::Jump) jumpTriggered_ = true;
 }
 
 // Query functions for active powerup effects (used by PhysicsWorld and HUD)
@@ -101,14 +123,29 @@ float PowerupManager::getSpeedMultiplier() const { return (activePowerup_ && act
 float PowerupManager::getNitroForce() const { return (activePowerup_ && activePowerup_->type==PowerupType::Nitro && activePowerup_->remainingTime>0.f)? config_.nitroForce:0.f; }
 
 // Shield blocks collision damage when active
-bool PowerupManager::isShieldActive() const { return activePowerup_ && activePowerup_->type==PowerupType::Shield && activePowerup_->remainingTime>0.f; }
+bool PowerupManager::isShieldActive() const { return false; }
 
 // Reset all powerups (called when restarting game)
 void PowerupManager::reset() {
-    for (auto& p : powerups_) if (p.mesh) p.mesh->removeFromParent();
+    for (auto& p : powerups_) if (p.mesh) { p.mesh->removeFromParent(); p.mesh.reset(); }
     powerups_.clear();
     if (heldPowerupMesh_) { heldPowerupMesh_->removeFromParent(); heldPowerupMesh_.reset(); }
     heldPowerup_.reset();
     activePowerup_.reset();
     heldPowerupBobTime_ = 0.f;
+}
+
+PowerupManager::~PowerupManager() {
+    // Remove world powerups
+    for (auto& p : powerups_) if (p.mesh) { p.mesh->removeFromParent(); p.mesh.reset(); }
+    // Remove held visual
+    if (heldPowerupMesh_) { heldPowerupMesh_->removeFromParent(); heldPowerupMesh_.reset(); }
+}
+
+bool PowerupManager::consumeJumpTrigger() {
+    if (jumpTriggered_) {
+        jumpTriggered_ = false;
+        return true;
+    }
+    return false;
 }

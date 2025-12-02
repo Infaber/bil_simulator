@@ -58,10 +58,24 @@ PhysicsWorld::PhysicsWorld(std::shared_ptr<Scene> scene, const EnvironmentConfig
     groundBody_ = new btRigidBody(info);
     groundBody_->setFriction(1.0f); groundBody_->setRestitution(0.0f); groundBody_->setUserIndex(10);  // Tag for identification
     world_->addRigidBody(groundBody_);
+
+    ensureEdgeBarriers();
 }
 
 PhysicsWorld::~PhysicsWorld() {
     destroyCar();
+
+    // Remove and delete any sensor bodies we created (line sensors, triggers, etc.)
+    for (auto* body : sensorBodies_) {
+        if (!body) continue;
+        if (world_) world_->removeRigidBody(body);
+        // MotionState and Shape are owned alongside the body
+        if (auto* ms = body->getMotionState()) delete ms;
+        if (auto* sh = body->getCollisionShape()) delete sh;
+        delete body;
+    }
+    sensorBodies_.clear();
+
     for (auto& [meshPtr, entry] : statics_) {
         if (entry.body) { world_->removeRigidBody(entry.body); delete entry.body->getMotionState(); delete entry.body; }
         delete entry.shape;
@@ -79,38 +93,58 @@ bool PhysicsWorld::isObstacle(const Object3D& obj) { return startsWith(obj.name,
 
 /**
  * Create a static collision body for a mesh if it doesn't already exist.
- * Trees get cylinder colliders (trunk only), buildings get box colliders.
+ * Buildings: oriented box (OBB) with slight shrink, aligned to mesh world transform.
+ * Trees: small cylinder trunk positioned from world-space bbox min().y.
  */
 void PhysicsWorld::ensureStaticBody(Mesh& mesh) {
     const Mesh* meshKey = &mesh;
-    if (statics_.find(meshKey) != statics_.end()) return;  // Already exists
+    if (statics_.count(meshKey)) return;
 
-    // Compute bounding box from mesh
-    Box3 boundingBox; boundingBox.setFromObject(mesh); Vector3 size, center;
-    boundingBox.getSize(size); boundingBox.getCenter(center);
+    // World-space bounding box of this mesh (includes hierarchy)
+    Box3 box; box.setFromObject(mesh);
+    Vector3 size, center; box.getSize(size); box.getCenter(center);
 
-    btCollisionShape* collisionShape = nullptr; btTransform transform; transform.setIdentity();
+    // Extract world transform (position/rotation/scale)
+    mesh.updateMatrixWorld();
+    Vector3 worldPos, worldScale; Quaternion worldRot;
+    mesh.getWorldPosition(worldPos);
+    mesh.getWorldQuaternion(worldRot);
+    mesh.getWorldScale(worldScale);
 
-    // Trees: use cylinder for trunk
+    btCollisionShape* shape = nullptr;
+    btTransform tr; tr.setIdentity();
+    tr.setOrigin(btVector3(worldPos.x, worldPos.y, worldPos.z));
+    tr.setRotation(btQuaternion(worldRot.x, worldRot.y, worldRot.z, worldRot.w));
+
     if (mesh.name == "OBST_TREE") {
-        const float trunkR=0.22f, trunkH=std::max(0.8f, size.y*0.55f);  // Trunk is ~55% of total height
-        collisionShape = new btCylinderShape(btVector3(trunkR, trunkH*0.5f, trunkR));
-        transform.setOrigin(btVector3(center.x, boundingBox.min().y + trunkH*0.5f, center.z));
+        // Cylinder for trunk only
+        const float trunkR = 0.20f;
+        const float trunkH = std::max(0.8f, size.y * 0.5f);
+        shape = new btCylinderShape(btVector3(trunkR, trunkH * 0.5f, trunkR));
+
+        // Place at half-height above ground using bbox min.y
+        const float trunkCenterY = box.min().y + trunkH * 0.5f;
+        tr.setOrigin(btVector3(center.x, trunkCenterY, center.z));
+
     } else {
-        // Buildings/other obstacles
-        constexpr float minHalfExtent = 0.05f;  // Prevent degenerate colliders
-        const float hW=std::max(minHalfExtent, size.x*0.5f), hH=std::max(minHalfExtent, size.y*0.5f), hD=std::max(minHalfExtent, size.z*0.5f);
-        collisionShape = new btBoxShape(btVector3(hW, hH, hD));
-        transform.setOrigin(btVector3(center.x, center.y, center.z));
+        // Oriented box collider for buildings and other obstacles (slightly shrunken)
+        constexpr float minHalf = 0.05f;
+        const float shrink = 0.90f;
+        const float hx = std::max(minHalf, size.x * 0.5f * shrink);
+        const float hy = std::max(minHalf, size.y * 0.5f * shrink);
+        const float hz = std::max(minHalf, size.z * 0.5f * shrink);
+        shape = new btBoxShape(btVector3(hx, hy, hz));
     }
 
-    // Create static rigid body (mass = 0)
-    auto* motionState = new btDefaultMotionState(transform);
-    btRigidBody::btRigidBodyConstructionInfo rigidBodyInfo(0.0f, motionState, collisionShape);
-    auto* rigidBody = new btRigidBody(rigidBodyInfo);
-    rigidBody->setFriction(0.9f); rigidBody->setRestitution(0.0f); rigidBody->setUserIndex(11);
-    world_->addRigidBody(rigidBody);
-    statics_.emplace(meshKey, StaticEntry{meshKey, collisionShape, rigidBody});
+    auto* motion = new btDefaultMotionState(tr);
+    btRigidBody::btRigidBodyConstructionInfo info(0.0f, motion, shape);
+    auto* body = new btRigidBody(info);
+    body->setFriction(0.9f);
+    body->setRestitution(0.0f);
+    body->setUserIndex(11);
+
+    world_->addRigidBody(body);
+    statics_.emplace(meshKey, StaticEntry{meshKey, shape, body});
 }
 
 /**
@@ -179,7 +213,12 @@ void PhysicsWorld::createCarBodyFromMesh() {
 }
 
 void PhysicsWorld::setCarMesh(const std::shared_ptr<Group>& carMesh) {
-    carMesh_ = carMesh; destroyCar(); createCarBodyFromMesh();
+    carMesh_ = carMesh;
+    if (carMesh_) {
+        // Cache original visual scale to preserve normal size when powerup inactive
+        baseCarScale_ = carMesh_->scale;
+    }
+    destroyCar(); createCarBodyFromMesh();
 }
 
 void PhysicsWorld::resetCar() {
@@ -254,9 +293,29 @@ void PhysicsWorld::applyInput(const CarInput& input, float dt) {
 }
 
 void PhysicsWorld::applyJumpForce(float force) {
-    if (!carBody_) return;
-    btVector3 currentVel = carBody_->getLinearVelocity(); currentVel.setY(force);
-    carBody_->setLinearVelocity(currentVel);
+    if (!carBody_ || force <= 0.f) return;
+
+    // Ensure Bullet simulates the car right now
+    carBody_->activate(true);
+
+    // Temporarily allow vertical motion if Y was locked
+    const btVector3 oldLinearFactor = carBody_->getLinearFactor();
+    btVector3 lf = oldLinearFactor;
+    if (lf.getY() == 0) {
+        lf.setY(1);
+        carBody_->setLinearFactor(lf);
+    }
+
+    // Clear downward velocity so jump is responsive
+    btVector3 vel = carBody_->getLinearVelocity();
+    if (vel.getY() < 0) vel.setY(0);
+    carBody_->setLinearVelocity(vel);
+
+    // Apply a strong upward impulse
+    carBody_->applyCentralImpulse(btVector3(0, force, 0));
+
+    // Disable ground snapping for jump duration (allows proper arc)
+    jumpTimer_ = 0.6f;  // Longer window for big jumps
 }
 
 /**
@@ -290,11 +349,18 @@ void PhysicsWorld::step(float dt) {
     world_->stepSimulation(dt, 2, 1.0f/120.0f);  // 120Hz internal timestep for stability
     if (!carBody_) return;
 
+    // Decrement jump timer
+    if (jumpTimer_ > 0.f) jumpTimer_ -= dt;
+
     // Collision damage cooldown
     if (knockCooldown_ > 0.f) knockCooldown_ -= dt;
     else handleCollisions();
 
-    adjustCarHeight(dt);   // Snap car to terrain surface (unless jumping)
+    // Only snap to ground when not in active jump
+    if (jumpTimer_ <= 0.f) {
+        adjustCarHeight(dt);
+    }
+
     syncCarVisuals(dt);    // Update 3D mesh position/rotation from physics body
 }
 /**
@@ -376,6 +442,12 @@ void PhysicsWorld::syncCarVisuals(float dt) {
     btTransform tr; carBody_->getMotionState()->getWorldTransform(tr);
     const btVector3& pos = tr.getOrigin();
     carMesh_->position.set(pos.x(), pos.y(), pos.z()); carMesh_->rotation.y = yawFromBasis(tr.getBasis());
+    // Apply visual scale if SizeUp powerup is active; multiply original scale
+    if (powerupManager_) {
+        float s = powerupManager_->getSizeMultiplier();
+        if (s <= 0.f) s = 1.f;
+        carMesh_->scale.set(baseCarScale_.x * s, baseCarScale_.y * s, baseCarScale_.z * s);
+    }
     updateSuspensionTilt(dt);
 }
 
@@ -460,4 +532,64 @@ int PhysicsWorld::raycastDownTag(const btVector3& origin, float maxDist) const {
 btVector3 PhysicsWorld::getCarLinearVelocity() const {
     if (!carBody_) return btVector3(0,0,0);
     return carBody_->getLinearVelocity();
+}
+
+void PhysicsWorld::resetWorld() {
+    // Remove sensor bodies
+    for (auto* body : sensorBodies_) {
+        if (!body) continue;
+        world_->removeRigidBody(body);
+        if (auto* ms = body->getMotionState()) delete ms;
+        if (auto* sh = body->getCollisionShape()) delete sh;
+        delete body;
+    }
+    sensorBodies_.clear();
+
+    // Remove statics but keep mapping to be rebuilt lazily by updateIndex
+    for (auto& [meshPtr, entry] : statics_) {
+        if (entry.body) { world_->removeRigidBody(entry.body); delete entry.body->getMotionState(); delete entry.body; }
+        delete entry.shape;
+    }
+    statics_.clear();
+
+    // Remove car if present
+    destroyCar();
+
+    // Recreate car body if we still have a mesh set
+    if (carMesh_) {
+        createCarBodyFromMesh();
+        resetCar();
+    }
+
+    // Reset collision damage accumulator and cooldown
+    pendingDamage_ = 0.f; knockCooldown_ = 0.f;
+}
+
+void PhysicsWorld::ensureEdgeBarriers() {
+    if (!world_) return;
+    if (leftBarrier_ && rightBarrier_ && barrierShape_) return;
+
+    // Barriers at the edges of the map (big grass plain), not at road edges.
+    // Use worldHalfWidth_ plus a configurable margin to move them further out.
+    const float maxX = std::max(20.f, worldHalfWidth_ + barrierMargin_);
+
+    const float barrierHalfX = 0.25f;
+    const float barrierHalfY = 50.f;   // tall enough
+    const float barrierHalfZ = 5000.f; // long along Z to cover streamed terrain range
+
+    barrierShape_ = new btBoxShape(btVector3(barrierHalfX, barrierHalfY, barrierHalfZ));
+
+    auto makeBarrier = [&](float xSign) -> btRigidBody* {
+        btTransform tr; tr.setIdentity();
+        tr.setOrigin(btVector3(xSign * maxX, barrierHalfY, 0));
+        auto* motion = new btDefaultMotionState(tr);
+        btRigidBody::btRigidBodyConstructionInfo info(0.0, motion, barrierShape_);
+        auto* body = new btRigidBody(info);
+        body->setCollisionFlags(body->getCollisionFlags() | btCollisionObject::CF_STATIC_OBJECT);
+        world_->addRigidBody(body);
+        return body;
+    };
+
+    leftBarrier_  = makeBarrier(-1.f);
+    rightBarrier_ = makeBarrier( 1.f);
 }

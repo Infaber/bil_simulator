@@ -16,6 +16,10 @@ using namespace threepp;
 
 CoinManager::CoinManager(Scene& scene): scene_(scene), rng_(std::random_device{}()) {}
 
+CoinManager::~CoinManager() {
+    for (auto& c : coins_) if (c.mesh) c.mesh->removeFromParent();
+}
+
 std::shared_ptr<Object3D> CoinManager::loadCoinModel() {
 #ifndef PROJECT_SOURCE_DIR
 #define PROJECT_SOURCE_DIR ""
@@ -64,6 +68,14 @@ void CoinManager::spawnRandomCoin(float z, float roadCenterX) {
 void CoinManager::update(const Vector3& carPos, float dt) {
     constexpr float R=1.5f, R2=R*R;  // Collection radius
 
+    // Prune coins that lost their parent due to chunk unload, or are too far
+    constexpr float maxKeepDist = 600.f; // keep within ~600 units
+    coins_.erase(std::remove_if(coins_.begin(), coins_.end(), [&](CoinItem& c){
+        if (c.collected) return true; // already collected -> remove entry if mesh removed
+        if (!c.mesh || !c.mesh->parent) { if (c.mesh) c.mesh->removeFromParent(); return true; }
+        Vector3 d = carPos - c.mesh->position; d.y=0.f; return (d.length() > maxKeepDist);
+    }), coins_.end());
+
     for(auto& c: coins_) {
         if(c.collected || !c.mesh) continue;
 
@@ -76,7 +88,7 @@ void CoinManager::update(const Vector3& carPos, float dt) {
         Vector3 d = carPos - c.mesh->position; d.y=0.f;
         if(d.x*d.x + d.z*d.z < R2) {  // Distance squared check
             c.collected=true;
-            if(c.mesh) c.mesh->removeFromParent();
+            if(c.mesh) { c.mesh->removeFromParent(); c.mesh.reset(); }
             ++coinCount_;
         }
     }

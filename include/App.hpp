@@ -50,6 +50,8 @@ private:
     float victoryElapsed_{0.f};
     float victoryCameraTimer_{0.f};
     int victoryCameraIndex_{0};
+    bool resetting_{false};
+    bool pendingReset_{false}; // Added pending reset flag
 
 #if THREEPP_AUDIO_AVAILABLE
     std::shared_ptr<threepp::AudioListener> audioListener_;

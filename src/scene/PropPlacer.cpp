@@ -135,13 +135,35 @@ void PropPlacer::placeGrassStrands(Group& parent, const EnvironmentConfig& cfg, 
 
     auto randf = [&](float a, float b){ return std::uniform_real_distribution<float>(a,b)(rng); };
     const int target = std::max(0, cfg.grassStrandsPerChunk);
-    const float keepClear = cfg.roadWidth*0.5f + cfg.sidewalkWidth + cfg.curbWidth + 2.f;
+    // Wider clear band: road + sidewalks + curbs + safety margin to keep drivable area empty
+    const float keepClear = cfg.roadWidth*0.5f + cfg.sidewalkWidth + cfg.curbWidth + 3.0f; // meters
 
     for (int i = 0; i < target; ++i) {
         const float z=randf(z0,z1);
         const float xRoadCenter = cfg.curveAmp * std::sin(cfg.curveFreq * z);
-        float x=randf(-worldHalfWidth,worldHalfWidth);
-        if (std::abs(x-xRoadCenter) < keepClear) x = (x<xRoadCenter ? xRoadCenter-keepClear-randf(0.5f,2.f) : xRoadCenter+keepClear+randf(0.5f,2.f));
+
+        // Compute left/right allowed ranges outside the exclusion band
+        const float leftMax = xRoadCenter - keepClear;
+        const float rightMin = xRoadCenter + keepClear;
+        // If the world is too narrow for one side, fall back to the other
+        const bool leftPossible = (-worldHalfWidth+1.f) < leftMax;
+        const bool rightPossible = (worldHalfWidth-1.f) > rightMin;
+        if (!leftPossible && !rightPossible) continue; // nothing to place safely here
+
+        // Choose a side and sample directly from allowed range to avoid post-fixups
+        const bool chooseLeft = leftPossible && rightPossible ? (std::uniform_int_distribution<int>(0,1)(rng)==0) : leftPossible;
+        float x;
+        if (chooseLeft) {
+            const float xmin = -worldHalfWidth+1.f;
+            const float xmax = std::min(leftMax, worldHalfWidth-1.f);
+            if (xmin >= xmax) continue;
+            x = randf(xmin, xmax);
+        } else {
+            const float xmin = std::max(rightMin, -worldHalfWidth+1.f);
+            const float xmax = worldHalfWidth-1.f;
+            if (xmin >= xmax) continue;
+            x = randf(xmin, xmax);
+        }
 
         auto strand=std::dynamic_pointer_cast<Group>(prefab->clone()); if(!strand) continue;
         const float h=std::max(0.1f, cfg.grassTargetHeight*randf(0.75f,1.35f)), s=grassPrefabBaseScale_*h, sw=s*randf(0.65f,1.4f);
