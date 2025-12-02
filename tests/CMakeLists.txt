@@ -42,4 +42,12 @@ endif()
 string(REPLACE "\\" "/" PROJECT_SOURCE_DIR_ESCAPED "${CMAKE_SOURCE_DIR}")
 target_compile_definitions(bil_simulator_tests PRIVATE PROJECT_SOURCE_DIR="${PROJECT_SOURCE_DIR_ESCAPED}")
 
+# Copy assets to build directory for test access (needed for CI)
+add_custom_command(TARGET bil_simulator_tests POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+        ${CMAKE_SOURCE_DIR}/assets
+        ${CMAKE_BINARY_DIR}/assets
+        COMMENT "Copying assets to build directory for tests"
+)
+
 add_test(NAME AllTests COMMAND bil_simulator_tests)

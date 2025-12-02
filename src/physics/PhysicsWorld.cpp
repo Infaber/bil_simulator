@@ -157,8 +157,9 @@ void PhysicsWorld::createCarBodyFromMesh() {
     btVector3 halfExt(std::max(0.5f,size.x*0.5f), std::max(0.3f,size.y*0.5f), std::max(1.0f,size.z*0.5f));
     carHalfHeight_ = halfExt.y(); carShape_ = new btBoxShape(halfExt);
 
-    // Initial spawn position at world origin
-    btTransform tr; tr.setIdentity(); tr.setOrigin(btVector3(0, carHalfHeight_, 0));
+    // Initial spawn position at world origin (lowered: 20% of box height above ground)
+    btTransform tr; tr.setIdentity();
+    tr.setOrigin(btVector3(0, carHalfHeight_ * 0.2f, 0));
     btVector3 inertia(0,0,0); carShape_->calculateLocalInertia(carMass_, inertia);
 
     auto* motion = new btDefaultMotionState(tr);
@@ -183,9 +184,14 @@ void PhysicsWorld::setCarMesh(const std::shared_ptr<Group>& carMesh) {
 
 void PhysicsWorld::resetCar() {
     if (!carBody_) return;
-    btTransform tr; tr.setIdentity(); tr.setOrigin(btVector3(0, heightAt(0,0)+carHalfHeight_, 0));
-    carBody_->setWorldTransform(tr); carBody_->getMotionState()->setWorldTransform(tr);
-    carBody_->setLinearVelocity(btVector3(0,0,0)); carBody_->setAngularVelocity(btVector3(0,0,0));
+    // Spawn car lower on ground (20% of box height above terrain surface)
+    float groundY = heightAt(0, 0);
+    btTransform tr; tr.setIdentity();
+    tr.setOrigin(btVector3(0, groundY + carHalfHeight_ * 0.2f, 0));
+    carBody_->setWorldTransform(tr);
+    carBody_->getMotionState()->setWorldTransform(tr);
+    carBody_->setLinearVelocity(btVector3(0,0,0));
+    carBody_->setAngularVelocity(btVector3(0,0,0));
 }
 
 /**
@@ -351,12 +357,17 @@ void PhysicsWorld::adjustCarHeight(float dt) {
     if (!carBody_) return;
     btTransform tr; carBody_->getMotionState()->getWorldTransform(tr);
     btVector3 pos = tr.getOrigin();
-    float targetY = heightAt(pos.x(), pos.z()) + carHalfHeight_;
 
-    // Only snap to ground if car is at or below ground level (allows jumping)
-    if (pos.y() <= targetY + 0.01f) {
-        pos.setY(targetY); tr.setOrigin(pos);
-        carBody_->setWorldTransform(tr); carBody_->getMotionState()->setWorldTransform(tr);
+    // Calculate exact ground position (lowered to sit closer to ground)
+    float groundY = heightAt(pos.x(), pos.z());
+    float targetY = groundY + carHalfHeight_ * 0.2f;  // Lower: use 20% of box height
+
+    // Always snap to ground unless jumping high (> 1.0 unit above ground)
+    if (pos.y() < targetY + 1.0f) {
+        pos.setY(targetY);
+        tr.setOrigin(pos);
+        carBody_->setWorldTransform(tr);
+        carBody_->getMotionState()->setWorldTransform(tr);
     }
 }
 

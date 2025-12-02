@@ -21,15 +21,18 @@ std::shared_ptr<Object3D> CoinManager::loadCoinModel() {
 #define PROJECT_SOURCE_DIR ""
 #endif
     // Try to load coin OBJ model
+    const std::string coinPath = std::string(PROJECT_SOURCE_DIR)+"/assets/coin/coin.obj";
     try {
         OBJLoader l;
-        auto root = l.load(std::string(PROJECT_SOURCE_DIR)+"/assets/coin/coin.obj");
+        auto root = l.load(coinPath);
         if (root) {
             root->scale.set(0.75f,0.75f,0.75f);
             for(auto* c: root->children) c->castShadow=c->receiveShadow=false;  // Performance: no shadows
             return root;
         }
-    } catch(...) {}
+    } catch(const std::exception& e) {
+        // Silent fallback - coin model optional
+    }
 
     // Fallback: simple gold disc if OBJ not found
     auto geom = CylinderGeometry::create(0.4f,0.4f,0.1f,24);

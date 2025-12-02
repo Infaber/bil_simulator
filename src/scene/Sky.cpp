@@ -1,6 +1,7 @@
 #include "scene/Sky.hpp"
 #include <threepp/threepp.hpp>
 #include <threepp/materials/ShaderMaterial.hpp>
+#include <cmath>
 
 using namespace threepp;
 

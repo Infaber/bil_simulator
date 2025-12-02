@@ -2,18 +2,22 @@
 #include <threepp/math/Vector3.hpp>
 
 namespace {
+// Calculate vector in XZ plane
+// Used to find left/right offsets from road centerline
 inline threepp::Vector3 perpendicular2D(const threepp::Vector3& tangent) {
     threepp::Vector3 perp(-tangent.z, 0, tangent.x); perp.normalize(); return perp;
 }
 
+// Compute forward direction at each point along the road curve
+// Uses central difference for smooth tangents
 inline threepp::Vector3 computeTangent(const threepp::Vector3* points, size_t count, size_t index) {
     if (count < 2) return {1.f,0.f,0.f};
     threepp::Vector3 tangent;
-    if (index == 0) tangent = points[1] - points[0];
-    else if (index == count-1) tangent = points[index] - points[index-1];
-    else tangent = points[index+1] - points[index-1];
-    tangent.y = 0.f;
-    if (tangent.length() < 1e-5f) tangent.set(1.f,0.f,0.f);
+    if (index == 0) tangent = points[1] - points[0];  // Forward difference at start
+    else if (index == count-1) tangent = points[index] - points[index-1];  // Backward difference at end
+    else tangent = points[index+1] - points[index-1];  // Central difference
+    tangent.y = 0.f;  // Flatten to XZ plane
+    if (tangent.length() < 1e-5f) tangent.set(1.f,0.f,0.f);  // Fallback for degenerate case
     tangent.normalize(); return tangent;
 }
 }
@@ -28,6 +32,10 @@ std::vector<Vector3> RoadGenerator::computeTangents(const std::vector<Vector3>& 
     return tangents;
 }
 
+/**
+ * Create a flat ribbon mesh following the centerline path.
+ * Used for road surface, curbs, and sidewalks.
+ */
 std::shared_ptr<Mesh> RoadGenerator::createRoadRibbon(const std::vector<Vector3>& centers, float width,
                                                        const std::shared_ptr<MeshPhongMaterial>& material) {
     if (centers.size() < 2) return nullptr;
@@ -35,24 +43,32 @@ std::shared_ptr<Mesh> RoadGenerator::createRoadRibbon(const std::vector<Vector3>
     const float half = width*0.5f;
     std::vector<float> positions, normals, uvs;
     auto tangents = computeTangents(centers);
-    float vCoord = 0.f;
+    float vCoord = 0.f;  // Accumulated V coordinate for texture mapping
 
+    // Build segment-by-segment
     for (size_t i=0; i+1<centers.size(); ++i) {
         const Vector3& c0=centers[i], &c1=centers[i+1];
+
+        // Calculate offsets at each endpoint
         const Vector3 p0=perpendicular2D(tangents[i])*half, p1=perpendicular2D(tangents[i+1])*half;
+
+        // Four corners of this segment: L=left, R=right, 0=start, 1=end
         const Vector3 L0=c0+p0, R0=c0-p0, L1=c1+p1, R1=c1-p1;
 
         const float segLen=(c1-c0).length(), v0=vCoord, v1=vCoord+segLen;
 
-        auto pushTri = [&](const Vector3& a, const Vector3& b, const Vector3& c, float ua, float va, float ub, float vb, float uc, float vc) {
+        // Helper for pushing a triangle's data
+        auto pushTri = [&](const Vector3& a, const Vector3& b, const Vector3& c,
+                          float ua, float va, float ub, float vb, float uc, float vc) {
             positions.insert(positions.end(), {a.x,a.y,a.z, b.x,b.y,b.z, c.x,c.y,c.z});
-            normals.insert(normals.end(), {0,1,0, 0,1,0, 0,1,0});
+            normals.insert(normals.end(), {0,1,0, 0,1,0, 0,1,0});  // Up-facing normals
             uvs.insert(uvs.end(), {ua,va, ub,vb, uc,vc});
         };
 
+        // Two triangles form a kvadrat: (L0,L1,R1) and (L0,R1,R0)
         pushTri(L0,L1,R1, 0.f,v0, 0.f,v1, 1.f,v1);
         pushTri(L0,R1,R0, 0.f,v0, 1.f,v1, 1.f,v0);
-        vCoord = v1;
+        vCoord = v1;  // Advance texture V coordinate
     }
 
     auto geom = std::make_shared<BufferGeometry>();
@@ -64,6 +80,10 @@ std::shared_ptr<Mesh> RoadGenerator::createRoadRibbon(const std::vector<Vector3>
     return mesh;
 }
 
+/**
+ * Create vertical wall mesh along a path (used for curbs/sidewalk edges).
+ * sideSign determines normal direction: +1 = outward facing, -1 = inward facing
+ */
 std::shared_ptr<Mesh> RoadGenerator::createVerticalWall(const std::vector<Vector3>& centers, float y0, float y1,
                                                          const std::shared_ptr<MeshPhongMaterial>& material, int sideSign) {
     if (centers.size() < 2) return nullptr;

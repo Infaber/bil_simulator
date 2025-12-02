@@ -191,7 +191,8 @@ float TerrainStreamer::getCenterlineX(float z) const {
         const auto& p0=centerlineCache_[i], &p1=centerlineCache_[i+1];
         if (z>=p0.z && z<=p1.z) {
             const float len=p1.z-p0.z;
-            float t = len>1e-5f ? (z-p0.z)/len : 0.f;
+            // Guard against division by zero with stronger threshold
+            float t = (len > 1e-4f) ? (z-p0.z)/len : 0.f;
             return p0.x*(1.f-t) + p1.x*t;
         }
     }
@@ -239,7 +240,7 @@ std::shared_ptr<Group> TerrainStreamer::buildChunk(int idx) {
         for (size_t i=0; i+1<roadCenterline.size(); ++i) {
             const Vector3& p0=roadCenterline[i], &p1=roadCenterline[i+1];
             const float len=(p1-p0).length();
-            if (len<0.01f) continue;
+            if (len<0.01f) continue;  // Skip degenerate segments
             const Vector3 mid = (p0+p1)*0.5f;
 
             const float halfWidth=0.15f, halfHeight=0.05f, halfLen=len*0.5f;
@@ -248,8 +249,13 @@ std::shared_ptr<Group> TerrainStreamer::buildChunk(int idx) {
             // Position at segment midpoint
             btTransform tr; tr.setIdentity(); tr.setOrigin(btVector3(mid.x, mid.y, mid.z));
 
-            // Orient box to align with road direction
-            Vector3 dir = (p1-p0); dir.normalize();
+            // Orient box to align with road direction (guard against zero-length vector)
+            Vector3 dir = (p1-p0);
+            if (dir.length() > 1e-6f) {
+                dir.normalize();
+            } else {
+                dir.set(0, 0, 1);  // Default to forward direction if points are identical
+            }
             const btVector3 zAxis(dir.x,dir.y,dir.z), up(0,1,0);
             btVector3 xAxis=up.cross(zAxis); if(xAxis.length2()<1e-6) xAxis=btVector3(1,0,0);
             btVector3 yAxis=zAxis.cross(xAxis);

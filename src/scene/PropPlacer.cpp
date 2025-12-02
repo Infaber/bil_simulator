@@ -6,8 +6,16 @@
 
 using namespace threepp;
 
+/**
+ * PropPlacer manages distribution of 3D props (trees, buildings) along roads.
+ * Uses caching to avoid reloading the same model multiple times.
+ */
 PropPlacer::PropPlacer(SharedResources resources) : resources_(std::move(resources)) {}
 
+/**
+ * Load OBJ model, normalize its base to y=0, and scale to target height.
+ * Caches result to avoid redundant file I/O. Returns cached version
+ */
 static std::shared_ptr<Group> tryLoadPrefab(const std::filesystem::path& path, std::shared_ptr<Group>& cache,
                                              float& baseScale, float targetH, float minH=2.f, float maxH=120.f) {
     if (cache) return cache;
@@ -25,9 +33,15 @@ static std::shared_ptr<Group> tryLoadPrefab(const std::filesystem::path& path, s
     return cache;
 }
 
+/**
+ * Place buildings on both sides of the road at random positions.
+ * Buildings are rotated 180° to face the road, and use physics collider tags.
+ */
 void PropPlacer::placeBuildings(Group& parent, const EnvironmentConfig& cfg, std::mt19937& rng,
                                  float z0, float z1, float worldHalfWidth) {
     if (!cfg.addBuildings) return;
+
+    // Random number generators for float and int ranges
     auto randf = [&](float a, float b){ return std::uniform_real_distribution<float>(a,b)(rng); };
     auto randi = [&](int a, int b){ return std::uniform_int_distribution<int>(a,b)(rng); };
 #ifndef PROJECT_SOURCE_DIR
@@ -60,14 +74,19 @@ void PropPlacer::placeBuildings(Group& parent, const EnvironmentConfig& cfg, std
     }
 }
 
+/**
+ * Place trees randomly across the terrain, avoiding road area.
+ * Falls back to simple cylinder+sphere if OBJ model fails to load.
+ */
 void PropPlacer::placeTrees(Group& parent, const EnvironmentConfig& cfg, std::mt19937& rng,
                             float z0, float z1, float worldHalfWidth) {
     if (!cfg.addTrees || cfg.groundSize<=1.f) return;
     auto randf = [&](float a, float b){ return std::uniform_real_distribution<float>(a,b)(rng); };
 
+    // Scale tree density to this terrain chunk's area
     const float worldArea=cfg.groundSize*cfg.groundSize, chunkArea=cfg.groundSize*(z1-z0);
     int target = std::min(12, std::max(4, static_cast<int>(std::round((float)cfg.treeCount/worldArea*chunkArea))));
-    const float minDistFromRoad = cfg.roadWidth*0.5f + 8.f;
+    const float minDistFromRoad = cfg.roadWidth*0.5f + 8.f;  // Keep trees away from drivable area
 
 #ifndef PROJECT_SOURCE_DIR
 #define PROJECT_SOURCE_DIR ""
@@ -100,6 +119,10 @@ void PropPlacer::placeTrees(Group& parent, const EnvironmentConfig& cfg, std::mt
     }
 }
 
+/**
+ * Scatter grass strands across the terrain, avoiding road/sidewalk areas.
+ * Each strand is randomly scaled and rotated for visual variety.
+ */
 void PropPlacer::placeGrassStrands(Group& parent, const EnvironmentConfig& cfg, std::mt19937& rng,
                                    float z0, float z1, float worldHalfWidth) {
     if (!cfg.addGrass) return;
