@@ -15,7 +15,8 @@ set(GAME_SOURCES
     ../src/game/CarBuilder.cpp
     ../src/game/PowerupManager.cpp
     ../src/game/LineFollowerMode.cpp
-    ../src/game/CoinManager.cpp    # ensure coins are linked
+    ../src/game/CoinManager.cpp
+    ../src/game/HUDManager.cpp
     ../src/physics/PhysicsWorld.cpp
 )
 
