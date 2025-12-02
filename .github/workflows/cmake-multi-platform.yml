@@ -20,23 +20,25 @@ jobs:
             pkg-config \
             libglfw3-dev
 
-      - name: Configure (minimal so Linux doesn't OOM)
+      - name: Configure (lightweight build, no Bullet, no assimp)
         run: |
           cmake -S . -B build \
             -DCMAKE_BUILD_TYPE=Release \
+            -DTHREEPP_BUILD_PHYSICS=OFF \
+            -DTHREEPP_FETCH_BULLET=OFF \
+            -DTHREEPP_FETCH_ASSIMP=OFF \
+            -DTHREEPP_BUILD_TESTS=OFF \
+            -DTHREEPP_BUILD_EXAMPLES=OFF \
+            -DTHREEPP_BUILD_ALL=OFF \
             -DBUILD_EXAMPLES=OFF \
             -DBUILD_EXTRAS=OFF \
             -DBUILD_UNIT_TESTS=OFF \
             -DBUILD_BULLET2_DEMOS=OFF \
-            -DBUILD_BULLET3=OFF \
-            -DBUILD_BULLET_PHYSICS=OFF \
-            -DTHREEPP_BUILD_TESTS=OFF \
-            -DTHREEPP_BUILD_EXAMPLES=OFF \
-            -DTHREEPP_FETCH_ASSIMP=OFF \
-            -DTHREEPP_FETCH_BULLET=OFF
+            -DBUILD_BULLET3=OFF
 
       - name: Build
-        run: cmake --build build --parallel
+        # use 1 core to avoid Linux CI being OOM-killed
+        run: cmake --build build --parallel 1
 
 
   macos:
@@ -46,7 +48,12 @@ jobs:
 
       - name: Configure
         run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_EXAMPLES=OFF \
+            -DBUILD_EXTRAS=OFF \
+            -DBUILD_UNIT_TESTS=OFF \
+            -DBUILD_BULLET2_DEMOS=OFF \
+            -DBUILD_BULLET3=OFF
 
       - name: Build
         run: cmake --build build --parallel
@@ -58,8 +65,14 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Configure
+        shell: pwsh
         run: |
-          cmake -S . -B build -A x64 -DCMAKE_BUILD_TYPE=Release
+          cmake -S . -B build -A x64 -DCMAKE_BUILD_TYPE=Release `
+            -DBUILD_EXAMPLES=OFF `
+            -DBUILD_EXTRAS=OFF `
+            -DBUILD_UNIT_TESTS=OFF `
+            -DBUILD_BULLET2_DEMOS=OFF `
+            -DBUILD_BULLET3=OFF
 
       - name: Build
         run: cmake --build build --config Release
