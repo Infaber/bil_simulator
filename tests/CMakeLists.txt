@@ -31,7 +31,11 @@ target_include_directories(bil_simulator_tests
 )
 
 # Mirror libraries from main executable
-target_link_libraries(bil_simulator_tests PRIVATE Catch2::Catch2WithMain threepp::threepp BulletDynamics BulletCollision LinearMath opengl32)
+target_link_libraries(bil_simulator_tests PRIVATE Catch2::Catch2WithMain threepp::threepp BulletDynamics BulletCollision LinearMath)
+
+if (WIN32)
+    target_link_libraries(bil_simulator_tests PRIVATE opengl32)
+endif()
 
 # Provide PROJECT_SOURCE_DIR define for asset loading in tests
 string(REPLACE "\\" "/" PROJECT_SOURCE_DIR_ESCAPED "${CMAKE_SOURCE_DIR}")

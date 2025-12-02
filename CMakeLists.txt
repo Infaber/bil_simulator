@@ -5,7 +5,7 @@ set(CMAKE_CXX_STANDARD 20)
 
 include(FetchContent)
 
-# --- threepp ---
+# threepp
 set(THREEPP_BUILD_TESTS OFF)
 set(THREEPP_BUILD_EXAMPLES OFF)
 FetchContent_Declare(
@@ -15,7 +15,7 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(threepp)
 
-# --- Catch2 ---
+# Catch2
 FetchContent_Declare(
         Catch2
         GIT_REPOSITORY https://github.com/catchorg/Catch2.git
@@ -23,7 +23,7 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(Catch2)
 
-# --- Bullet Physics ---
+# Bullet Physics
 set(BULLET_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(BULLET_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(BULLET_BUILD_BULLET2_DEMOS OFF CACHE BOOL "" FORCE)
@@ -41,7 +41,7 @@ FetchContent_MakeAvailable(bullet)
 # After fetching Bullet, make its headers available project-wide
 include_directories(${bullet_SOURCE_DIR}/src)
 
-# --- Executable ---
+# Executable
 add_executable(threepp_bib
         apps/main.cpp
         src/App.cpp
@@ -87,9 +87,16 @@ target_link_libraries(threepp_bib
         BulletDynamics
         BulletCollision
         LinearMath
-        opengl32
 )
 
-# --- Tests ---
+if (WIN32)
+    # Windows uses opengl32
+    target_link_libraries(threepp_bib PUBLIC opengl32)
+else()
+    # On non-Windows, threepp::threepp should already pull correct OpenGL/GLFW
+    # If a platform needs explicit OpenGL, it can be added here.
+endif()
+
+# Tests
 enable_testing()
 add_subdirectory(tests)
