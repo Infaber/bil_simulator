@@ -20,8 +20,6 @@ void CameraController::setMode(CameraMode m) const {
 void CameraController::cycleMode() {
     mode_ = (mode_==CameraMode::ThirdPersonBack ? CameraMode::ThirdPersonFront :
              mode_==CameraMode::ThirdPersonFront ? CameraMode::FirstPerson :
-             mode_==CameraMode::FirstPerson ? CameraMode::CinematicWheelSide :
-             mode_==CameraMode::CinematicWheelSide ? CameraMode::CinematicFrontFacing :
              CameraMode::ThirdPersonBack);
     setMode(mode_);
 }

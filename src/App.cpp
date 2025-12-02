@@ -131,7 +131,10 @@ void App::run() {
 
         const int coinsNow = coinManager_ ? coinManager_->coinCount() : 0;
         if (state_ == AppState::Playing && coinsNow >= 20) {
-            state_ = AppState::Victory; victoryElapsed_ = 0.f; // reset timer
+            state_ = AppState::Victory;
+            victoryElapsed_ = 0.f;
+            victoryCameraTimer_ = 0.f;
+            victoryCameraIndex_ = 0;
             if (hudManager_) {
                 hudManager_->showVictory();
             }
@@ -141,10 +144,21 @@ void App::run() {
             }
         }
 
-        // Increment victory timer if in victory state
-        if (state_ == AppState::Victory) victoryElapsed_ += dt;
-        if (state_ == AppState::Victory && cameraController_) {
-            if (victoryElapsed_ > 5.f) cameraController_->setMode(CameraController::CameraMode::CinematicFrontFacing);
+        // Switch between cinematic cameras during victory
+        if (state_ == AppState::Victory) {
+            victoryElapsed_ += dt;
+            victoryCameraTimer_ += dt;
+
+            if (victoryCameraTimer_ >= 5.f && cameraController_) {
+                victoryCameraTimer_ = 0.f;
+                victoryCameraIndex_ = (victoryCameraIndex_ + 1) % 2;
+
+                if (victoryCameraIndex_ == 0) {
+                    cameraController_->setMode(CameraController::CameraMode::CinematicWheelSide);
+                } else {
+                    cameraController_->setMode(CameraController::CameraMode::CinematicFrontFacing);
+                }
+            }
         }
 
         if (state_ == AppState::Playing && physics_) {

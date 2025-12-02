@@ -48,6 +48,8 @@ private:
     int health_{100}, indexFrameCounter_{}; int lastHealthHUD_{-1};
     float damageCooldown_{}; bool victoryShown_{}; int lastCoinCountHUD_{-1};
     float victoryElapsed_{0.f};
+    float victoryCameraTimer_{0.f};
+    int victoryCameraIndex_{0};
 
 #if THREEPP_AUDIO_AVAILABLE
     std::shared_ptr<threepp::AudioListener> audioListener_;
