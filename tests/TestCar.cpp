@@ -38,7 +38,6 @@ TEST_CASE("CarInput defaults to all false", "[car]") {
     REQUIRE_FALSE(input.backward);
     REQUIRE_FALSE(input.left);
     REQUIRE_FALSE(input.right);
-    REQUIRE_FALSE(input.drift);
 }
 
 TEST_CASE("CarInput can be set independently", "[car]") {
@@ -55,4 +54,3 @@ TEST_CASE("CarSpec has positive scale", "[car]") {
     CarSpec spec{};
     REQUIRE(spec.scale > 0.f);
 }
-

@@ -55,7 +55,7 @@ private:
     btCollisionShape* carShape_{};
     btRigidBody* carBody_{};
     float carHalfHeight_{0.5f};
-    float carMass_{1200.f}, carMaxSpeed_{120.f}, carAccel_{45.f}, carBrake_{30.f}, carTurnRate_{3.f};
+    float carMass_{1200.f}, carMaxSpeed_{140.f}, carAccel_{45.f}, carBrake_{30.f}, carTurnRate_{3.f};
     float knockCooldown_{};
 
     // Powerups

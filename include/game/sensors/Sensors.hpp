@@ -1,3 +1,11 @@
+/**
+ * Virtual Sensors for Line follwing
+ * Distance sensor: single raycast
+ * LIDAR: 360° sweep for obstacle detection
+ * Color sensor: detect road markings
+ * Camera: forward-facing direction
+ */
+
 #pragma once
 
 #include <threepp/threepp.hpp>
@@ -11,7 +19,13 @@ struct EnvironmentConfig;
 
 namespace sensors {
 
-struct Sample { bool hit{}; btVector3 point{}, normal{0,1,0}; float distance{}; };
+// Raycast result with hit information
+struct Sample {
+    bool hit{};              // Did ray hit anything?
+    btVector3 point{};       // World position of hit
+    btVector3 normal{0,1,0}; // Surface normal at hit point
+    float distance{};        // Distance from ray origin to hit
+};
 
 // Ray-based distance measurement
 class DistanceSensor {

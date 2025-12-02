@@ -1,3 +1,11 @@
+/**
+ * Coin Collection System
+ *
+ * Manages spawning, animation, and collection of coins.
+ * Coins float with bobbing animation and spin.
+ * Win condition: collect 20 coins.
+ */
+
 #include "game/CoinManager.hpp"
 #include <threepp/loaders/OBJLoader.hpp>
 #include <threepp/materials/MeshPhongMaterial.hpp>
@@ -12,23 +20,25 @@ std::shared_ptr<Object3D> CoinManager::loadCoinModel() {
 #ifndef PROJECT_SOURCE_DIR
 #define PROJECT_SOURCE_DIR ""
 #endif
+    // Try to load coin OBJ model
     try {
         OBJLoader l;
         auto root = l.load(std::string(PROJECT_SOURCE_DIR)+"/assets/coin/coin.obj");
         if (root) {
             root->scale.set(0.75f,0.75f,0.75f);
-            for(auto* c: root->children) c->castShadow=c->receiveShadow=false;
+            for(auto* c: root->children) c->castShadow=c->receiveShadow=false;  // Performance: no shadows
             return root;
         }
     } catch(...) {}
-    // Fallback gold disc
+
+    // Fallback: simple gold disc if OBJ not found
     auto geom = CylinderGeometry::create(0.4f,0.4f,0.1f,24);
     auto mat = MeshPhongMaterial::create();
-    mat->color = {1.f,0.84f,0.f};
+    mat->color = {1.f,0.84f,0.f};        // Gold color
     mat->emissive = {0.6f,0.5f,0.1f};
     mat->emissiveIntensity = 0.2f;
     auto mesh = Mesh::create(geom,mat);
-    mesh->rotation.x = math::PI * 0.5f;
+    mesh->rotation.x = math::PI * 0.5f;  // Stand upright
     return mesh;
 }
 
@@ -49,14 +59,19 @@ void CoinManager::spawnRandomCoin(float z, float roadCenterX) {
 }
 
 void CoinManager::update(const Vector3& carPos, float dt) {
-    constexpr float R=1.5f, R2=R*R;
+    constexpr float R=1.5f, R2=R*R;  // Collection radius
+
     for(auto& c: coins_) {
         if(c.collected || !c.mesh) continue;
+
+        // Animate coin: spin and bob
         c.animTime += dt;
-        c.mesh->rotation.y += 4.f*dt;
-        c.mesh->position.y = c.initialY + std::sin(c.animTime*3.f)*0.25f;
+        c.mesh->rotation.y += 4.f*dt;  // Rotation speed
+        c.mesh->position.y = c.initialY + std::sin(c.animTime*3.f)*0.25f;  // Vertical bob
+
+        // Check 2D distance to car
         Vector3 d = carPos - c.mesh->position; d.y=0.f;
-        if(d.x*d.x + d.z*d.z < R2) {
+        if(d.x*d.x + d.z*d.z < R2) {  // Distance squared check
             c.collected=true;
             if(c.mesh) c.mesh->removeFromParent();
             ++coinCount_;

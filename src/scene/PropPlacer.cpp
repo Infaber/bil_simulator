@@ -45,7 +45,9 @@ void PropPlacer::placeBuildings(Group& parent, const EnvironmentConfig& cfg, std
         if (buildingPrefab_) {
             auto clone = std::dynamic_pointer_cast<Group>(buildingPrefab_->clone()); if(!clone) continue;
             const float hVar=randf(0.7f,1.5f), wVar=randf(0.9f,1.1f), s=buildingPrefabBaseScale_*hVar;
-            clone->scale.set(s*wVar,s,s*wVar); clone->position.set(xPos,0.f,zPos);
+            clone->scale.set(s*wVar,s,s*wVar);
+            clone->position.set(xPos,0.f,zPos);
+            clone->rotation.y = 3.14159265f; // Rotate 180° to face the road
             clone->traverseType<Mesh>([](Mesh& m){ m.name="OBST_BUILDING"; m.castShadow=m.receiveShadow=false; m.frustumCulled=true; });
             parent.add(clone); continue;
         }
@@ -53,6 +55,7 @@ void PropPlacer::placeBuildings(Group& parent, const EnvironmentConfig& cfg, std
         const float w=randf(8.f,16.f), d=randf(8.f,16.f), h=randf(10.f,30.f);
         auto b=Mesh::create(resources_.boxGeom, resources_.buildingMats[i%resources_.buildingMats.size()]);
         b->name="OBST_BUILDING"; b->scale.set(w,h,d); b->position.set(xPos,h*0.5f,zPos);
+        b->rotation.y = 3.14159265f; // Rotate 180° to face the road
         b->castShadow=b->receiveShadow=false; b->frustumCulled=true; parent.add(b);
     }
 }
@@ -124,4 +127,3 @@ void PropPlacer::placeGrassStrands(Group& parent, const EnvironmentConfig& cfg, 
         parent.add(strand);
     }
 }
-
