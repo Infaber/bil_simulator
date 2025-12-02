@@ -30,3 +30,4 @@ void WheelAnimator::update(const Vector3& carPos, float carYaw, float carSpeed, 
 
     lastCarPos_ = carPos;
 }
+
