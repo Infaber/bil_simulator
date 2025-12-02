@@ -256,7 +256,7 @@ std::shared_ptr<Group> TerrainStreamer::buildChunk(int idx) {
             btMatrix3x3 basis(xAxis.x(),yAxis.x(),zAxis.x(), xAxis.y(),yAxis.y(),zAxis.y(), xAxis.z(),yAxis.z(),zAxis.z());
             tr.setBasis(basis);
 
-            // Create sensor rigid body
+            // Create sensor rigid
             auto* motion = new btDefaultMotionState(tr);
             btRigidBody::btRigidBodyConstructionInfo info(0.0f, motion, shape);
             auto* body = new btRigidBody(info);
