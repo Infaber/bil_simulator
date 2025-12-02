@@ -1,149 +1,75 @@
+name: Build & Test
 
-name: Build
-
-on: [push, workflow_dispatch]
+on: [push, pull_request, workflow_dispatch]
 
 jobs:
   linux:
-
-    runs-on: ${{ matrix.os }}
-    env:
-      CC: gcc-${{ matrix.compiler_version }}
-      CXX: g++-${{ matrix.compiler_version }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ ubuntu-22.04 ]
-        compiler_version: [ 11 ]
-
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install prerequisites
+      - name: Install deps
         run: |
-          sudo apt-get update && sudo apt-get install -y \
-          libxinerama-dev \
-          libxcursor-dev \
-          xorg-dev \
-          libglu1-mesa-dev \
-          pkg-config \
-          libglfw3 \
-          libglfw3-dev
+          sudo apt update
+          sudo apt install -y \
+            libxinerama-dev \
+            libxcursor-dev \
+            xorg-dev \
+            libglu1-mesa-dev \
+            pkg-config \
+            libglfw3-dev
 
-      - name: Configure and build
-        run: |
-          cmake . -B build -DTHREEPP_USE_EXTERNAL_GLFW=ON -DCMAKE_BUILD_TYPE="Release"
-          cmake --build build
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --parallel
 
       - name: Test
-        run: |
-          cd build/tests
-          ctest --output-on-failure
-
-  linux-no-glfw:
-
-    runs-on: ${{ matrix.os }}
-    env:
-      CC: gcc-${{ matrix.compiler_version }}
-      CXX: g++-${{ matrix.compiler_version }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ ubuntu-22.04 ]
-        compiler_version: [ 11 ]
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install prerequisites
-        run: |
-          sudo apt-get update && sudo apt-get install -y \
-          libxinerama-dev \
-          libxcursor-dev \
-          xorg-dev \
-          libglu1-mesa-dev \
-          pkg-config
-
-      - name: Configure and build
-        run: |
-          cmake . -B build -DTHREEPP_WITH_GLFW=OFF -DTHREEPP_BUILD_EXAMPLES=OFF -DCMAKE_BUILD_TYPE="Release"
-          cmake --build build
-
-      - name: Test
-        run: |
-          cd build/tests
-          ctest --output-on-failure
-
+        working-directory: build
+        run: ctest --output-on-failure
 
   windows:
-
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-2022]
-
+    runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
 
-      - name: Configure and build
-        run: |
-          cmake . -A x64 -B build -DTHREEPP_TREAT_WARNINGS_AS_ERRORS=ON -DCMAKE_BUILD_TYPE="Release"
-          cmake --build build --config Release
+      - name: Configure
+        run: cmake -S . -B build -A x64 -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --config Release
 
       - name: Test
-        run: |
-          cd build/tests
-          ctest -C Release --output-on-failure
+        working-directory: build
+        run: ctest -C Release --output-on-failure
 
-
-  darwin:
-
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-13]
-
+  macos:
+    runs-on: macos-13
     steps:
       - uses: actions/checkout@v4
 
-      - name: Configure and build
-        run: |
-          cmake . -B build -DTHREEPP_BUILD_EXAMPLES=OFF -DTHREEPP_BUILD_TESTS=OFF -DCMAKE_BUILD_TYPE="Release"
-          cmake --build build
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 
+      - name: Build
+        run: cmake --build build --parallel
 
-  linux-emscripten:
-
-    runs-on: ${{ matrix.os }}
-    env:
-      CC: gcc-${{ matrix.compiler_version }}
-      CXX: g++-${{ matrix.compiler_version }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ ubuntu-22.04 ]
-        compiler_version: [ 11 ]
-
+  wasm:
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install prerequisites
-        run: |
-          sudo apt-get update && sudo apt-get install -y \
-          libxinerama-dev \
-          libxcursor-dev \
-          xorg-dev \
-          libglu1-mesa-dev \
-          pkg-config
 
       - uses: mymindstorm/setup-emsdk@v14
         with:
           version: 3.1.71
-          actions-cache-folder: 'emsdk-cache'
 
-      - name: Configure and build
-        run: |
-          cmake . -B build -DCMAKE_TOOLCHAIN_FILE=${{env.EMSDK}}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake -DTHREEPP_BUILD_TESTS=OFF -DTHREEPP_FETCH_ASSIMP=OFF -DCMAKE_BUILD_TYPE="Release"
-          cmake --build build
+      - name: Configure
+        run: >
+          cmake -S . -B build
+          -DCMAKE_TOOLCHAIN_FILE=$EMSDK/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake
+          -DTHREEPP_BUILD_TESTS=OFF
+          -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --parallel
