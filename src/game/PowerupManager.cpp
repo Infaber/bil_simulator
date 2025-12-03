@@ -17,8 +17,8 @@ namespace {
     std::shared_ptr<Object3D> loadObjScaled(const std::string& rel, float s) {
         try { OBJLoader l; auto root = l.load(std::string(PROJECT_SOURCE_DIR)+rel); if (root){ root->scale.set(s,s,s); for(auto* c: root->children){ c->castShadow=false; c->receiveShadow=false; } return root; } } catch(...){} return {}; }
 
-    // Assign visual color based on powerup type (gold=sizeup, orange=nitro, white=default)
-    Color powerupColor(PowerupType type){ switch(type){ case PowerupType::SizeUp: return {1.f,0.8f,0.f}; case PowerupType::Nitro: return {1.f,1.f,1.f}; default: return {1.f,1.f,1.f}; } }
+    // Assign visual color based on powerup type (gold=sizeup, white=default)
+    Color powerupColor(PowerupType type){ switch(type){ case PowerupType::SizeUp: return {1.f,0.8f,0.f}; default: return {1.f,1.f,1.f}; } }
 }
 
 // Create 3D mesh for powerup: loads custom OBJ models for rocket/jump/sizeup, fallback to emissive box
@@ -108,7 +108,7 @@ bool PowerupManager::activateHeldPowerup() {
 
 // Start powerup effect with configured duration (shield=5s, speedboost=3s, jump=instant)
 void PowerupManager::startPowerupEffect(PowerupType type) {
-    float dur=0.f; switch(type){ case PowerupType::SpeedBoost: dur=config_.speedBoostDuration; break; case PowerupType::SizeUp: dur=config_.sizeUpDuration; break; case PowerupType::Jump: dur=0.1f; break; case PowerupType::Nitro: dur=0.f; break; }
+    float dur=0.f; switch(type){ case PowerupType::SpeedBoost: dur=config_.speedBoostDuration; break; case PowerupType::SizeUp: dur=config_.sizeUpDuration; break; case PowerupType::Jump: dur=0.1f; break; case PowerupType::Shield: dur=0.f; break; }
     activePowerup_ = HeldPowerup{type,true,dur,dur};
     // If jump, set a one-shot trigger so consumer can apply impulse immediately
     if (type == PowerupType::Jump) jumpTriggered_ = true;

@@ -56,8 +56,6 @@ TEST_CASE("PowerupManager getConfig returns valid configuration", "[powerups]") 
     PowerupManager pm(*scene);
     auto cfg = pm.getConfig();
     REQUIRE(cfg.jumpForce > 0.f);
-    REQUIRE(cfg.nitroForce > 0.f);
-    REQUIRE(cfg.nitroDuration > 0.f);
 }
 
 TEST_CASE("PowerupManager reset clears held powerups", "[powerups]") {
@@ -75,11 +73,6 @@ TEST_CASE("PowerupManager speed multiplier defaults to 1.0", "[powerups]") {
     REQUIRE(pm.getSpeedMultiplier() == 1.0f);
 }
 
-TEST_CASE("PowerupManager nitro force defaults to zero", "[powerups]") {
-    auto scene = threepp::Scene::create();
-    PowerupManager pm(*scene);
-    REQUIRE(pm.getNitroForce() == 0.0f);
-}
 
 TEST_CASE("PowerupManager shield inactive by default", "[powerups]") {
     auto scene = threepp::Scene::create();
