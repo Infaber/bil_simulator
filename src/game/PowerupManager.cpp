@@ -25,7 +25,7 @@ namespace {
 std::shared_ptr<Object3D> PowerupManager::createPowerupMesh(PowerupType type) {
     if (type==PowerupType::SpeedBoost) if (auto r=loadObjScaled("/assets/powerups/rocket/rocket.obj",0.15f)) return r;
     if (type==PowerupType::Jump)       if (auto j=loadObjScaled("/assets/powerups/jump/jump.obj",0.15f))   return j;
-    if (type==PowerupType::SizeUp)     if (auto b=loadObjScaled("/assets/powerups/burger/burger.obj",0.60f)) return b; // double burger size on ground
+    if (type==PowerupType::SizeUp)     if (auto b=loadObjScaled("/assets/powerups/burger/burger.obj",0.90f)) return b;
     // Fallback: shiny glowing cube for other
     auto geom = BoxGeometry::create(0.8f,0.8f,0.8f); auto mat = MeshPhongMaterial::create();
     mat->color = mat->emissive = powerupColor(type); mat->emissiveIntensity=0.5f; mat->shininess=100;
