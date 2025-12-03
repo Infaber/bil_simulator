@@ -320,7 +320,7 @@ Denne repoen bruker GitHub Actions til å bygge og teste på tvers av plattforme
 - På GitHub Actions Linux‑runner oppsto **Out Of Memory (OOM)** under bygg av omfattende tredjepartskomponenter (f.eks. eksempelprogrammer i Bullet/GLFW/threepp). For å få CI til å fullføre måtte jeg **drastisk redusere hva som bygges**:
   - Ekskludere/ikke bygge **eksempelprogrammer** og ikke‑kritiske delmoduler.
   - Begrense targets til **kjerneprogrammet** (`threepp_bib`) og utvalgte tester.
-- Konsekvens: På grunn av OOM måtte jeg **avstå fra å bygge selve programmet** på Linux via Actions i enkelte konfigurasjoner, og heller validere via Windows/macOS, samt kjøre headless tester der mulig.
+- Konsekvens: På grunn av (OOM) måtte jeg **avstå fra å bygge selve programmet** på Linux via Actions i enkelte konfigurasjoner, og heller validere via Windows/macOS, samt kjøre headless tester der mulig.
 
 ### Oppsummering
 - CI gir god trygghet på tvers av plattformer, men Linux‑runnerens minnegrenser krever aktiv utestenging av unødvendige targets. Malene fra threepp og GitHub var nyttige, men prosjektets tredjepartsomfang gjør selektiv bygging nødvendig.
