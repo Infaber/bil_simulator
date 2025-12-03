@@ -96,7 +96,8 @@ bool PhysicsWorld::isObstacle(const Object3D& obj) { return startsWith(obj.name,
  * Buildings: oriented box (OBB) with slight shrink, aligned to mesh world transform.
  * Trees: small cylinder trunk positioned from world-space bbox min().y.
  */
-void PhysicsWorld::ensureStaticBody(Mesh& mesh) {a    const Mesh* meshKey = &mesh;
+void PhysicsWorld::ensureStaticBody(Mesh& mesh) {
+    const Mesh* meshKey = &mesh;
     if (statics_.count(meshKey)) return;
 
     // World-space bounding box of this mesh (includes hierarchy)
