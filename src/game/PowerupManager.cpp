@@ -18,7 +18,7 @@ namespace {
         try { OBJLoader l; auto root = l.load(std::string(PROJECT_SOURCE_DIR)+rel); if (root){ root->scale.set(s,s,s); for(auto* c: root->children){ c->castShadow=false; c->receiveShadow=false; } return root; } } catch(...){} return {}; }
 
     // Assign visual color based on powerup type (gold=sizeup, orange=nitro, white=default)
-    Color powerupColor(PowerupType type){ switch(type){ case PowerupType::SizeUp: return {1.f,0.8f,0.f}; case PowerupType::Nitro: return {1.f,0.3f,0.f}; default: return {1.f,1.f,1.f}; } }
+    Color powerupColor(PowerupType type){ switch(type){ case PowerupType::SizeUp: return {1.f,0.8f,0.f}; case PowerupType::Nitro: return {1.f,1.f,1.f}; default: return {1.f,1.f,1.f}; } }
 }
 
 // Create 3D mesh for powerup: loads custom OBJ models for rocket/jump/sizeup, fallback to emissive box
@@ -41,8 +41,11 @@ void PowerupManager::spawnPowerup(PowerupType type, const Vector3& pos) {
 
 // Spawn random powerup type at given Z coordinates
 void PowerupManager::spawnRandomPowerup(float z, float roadCenterX) {
-    std::uniform_int_distribution<int> t(0,3); std::uniform_real_distribution<float> side(-3.f,3.f);
-    spawnPowerup(static_cast<PowerupType>(t(rng_)), Vector3(roadCenterX+side(rng_),1.5f,z));
+
+    std::uniform_int_distribution<int> t(0,2); // 0:SpeedBoost, 1:SizeUp, 2:Jump
+    std::uniform_real_distribution<float> side(-3.f,3.f);
+    auto chosen = static_cast<PowerupType>(t(rng_));
+    spawnPowerup(chosen, Vector3(roadCenterX+side(rng_),1.5f,z));
 }
 
 /**
@@ -103,9 +106,9 @@ bool PowerupManager::activateHeldPowerup() {
     if(!heldPowerup_) return false; startPowerupEffect(heldPowerup_->type); heldPowerup_.reset(); if(heldPowerupMesh_){ heldPowerupMesh_->removeFromParent(); heldPowerupMesh_.reset(); } return true;
 }
 
-// Start powerup effect with configured duration (shield=5s, speedboost=3s, jump=instant, nitro=2s)
+// Start powerup effect with configured duration (shield=5s, speedboost=3s, jump=instant)
 void PowerupManager::startPowerupEffect(PowerupType type) {
-    float dur=0.f; switch(type){ case PowerupType::SpeedBoost: dur=config_.speedBoostDuration; break; case PowerupType::SizeUp: dur=config_.sizeUpDuration; break; case PowerupType::Jump: dur=0.1f; break; case PowerupType::Nitro: dur=config_.nitroDuration; break; }
+    float dur=0.f; switch(type){ case PowerupType::SpeedBoost: dur=config_.speedBoostDuration; break; case PowerupType::SizeUp: dur=config_.sizeUpDuration; break; case PowerupType::Jump: dur=0.1f; break; case PowerupType::Nitro: dur=0.f; break; }
     activePowerup_ = HeldPowerup{type,true,dur,dur};
     // If jump, set a one-shot trigger so consumer can apply impulse immediately
     if (type == PowerupType::Jump) jumpTriggered_ = true;
@@ -120,7 +123,7 @@ std::optional<PowerupType> PowerupManager::getHeldPowerupType() const { return h
 float PowerupManager::getSpeedMultiplier() const { return (activePowerup_ && activePowerup_->type==PowerupType::SpeedBoost && activePowerup_->remainingTime>0.f)? config_.speedBoostMultiplier:1.f; }
 
 // Constant forward force for Nitro powerup (rocket boost)
-float PowerupManager::getNitroForce() const { return (activePowerup_ && activePowerup_->type==PowerupType::Nitro && activePowerup_->remainingTime>0.f)? config_.nitroForce:0.f; }
+float PowerupManager::getNitroForce() const { /*return (activePowerup_ && activePowerup_->type==PowerupType::Nitro && activePowerup_->remainingTime>0.f)? config_.nitroForce:0.f;*/ return 0.f; }
 
 // Shield blocks collision damage when active
 bool PowerupManager::isShieldActive() const { return false; }
