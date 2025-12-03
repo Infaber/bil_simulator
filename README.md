@@ -237,6 +237,10 @@ Viktige komponenter:
 - **Asset‑robusthet**: CI feilet ved manglende teksturer/obj. Jeg ville lagt en «AssetVerifier» som sjekker paths ved oppstart, logger mangler og faller tilbake til dummy‑assets for stabilitet i CI.
 - **Testing**: Flere enhetstester for geometri, fysikkgrenser, streaming‑divisjon‑med‑null og sensorer. Bedre «headless» testmodus med dummy renderer/hud.
 
+Flere av disse valgene ble gjort under tidspress, og med mer tid ville jeg planlagt livssyklusene til subsystemene tydeligere fra start, særlig rundt reset, streaming og collider‑konstruksjon. Debugging av edge‑cases tok også mer tid enn forventet, noe som ga mindre rom for polering av UI/UX‑detaljer og utvidede testscenarier.
+
+**Totalt sett** har prosjektet gitt meg en dypere forståelse for hvordan man bygger systemer der mange subsystemer (fysikk, render, streaming, input, HUD) må samarbeide uten å krasje eller lekke minne.
+
 ---
 
 ## 8. Bygging og kjøring
