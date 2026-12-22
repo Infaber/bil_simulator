@@ -1,7 +1,5 @@
 # 3D Driving Simulator
 
-Kandidatnummer: 10037
-
 Et lite 3D‑spill der du kjører en bil i en fysisk simulert verden med uendelig vei, powerups, coins, HUD og flere kameramoduser.
 
 
